@@ -540,6 +540,9 @@ void go::Load(inputfile& SaveFile)
 
 bool go::SetDirectionFromRoute()
 {
+  if(RouteGoOn.empty())
+    return false;
+
   v2 next = RouteGoOn.back();
   RouteGoOn.pop_back();
   if(next == Actor->GetPos()) //this may happen while confuse state is active
