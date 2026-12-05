@@ -1,0 +1,14 @@
+{
+  "$schema": "https://api.capy.ai/schemas/setup.v1.json",
+  "format_version": 1,
+  "scripts": {
+    "initialize": "bash .capy/toolchain.sh",
+    "refresh": "bash .capy/toolchain.sh"
+  },
+  "timeouts": { "initialize": 1200, "refresh": 1200 },
+  "startup": [],
+  "commands": [
+    { "name": "Check web modules", "command": "cd web && npm run check" },
+    { "name": "Build native and check goldens", "command": "cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWIZARD=ON -DPORTABLE_BUILD=ON && cmake --build build -j$(nproc) && tools/corpora/verify-corpora.sh" }
+  ]
+}
