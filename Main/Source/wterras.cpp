@@ -12,6 +12,9 @@
 
 /* Compiled through wmapset.cpp */
 
+#include "materias.h"
+#include "confdef.h"
+
 v2 ocean::GetBitmapPos(int Frame) const
 { return v2(48 + ((Frame << 3)&~8), 48); }
 cchar* ocean::SurviveMessage() const
@@ -23,3 +26,11 @@ cchar* ocean::MonsterDeathVerb() const { return "drowns"; }
 cchar* ocean::ScoreEntry() const { return "drowned"; }
 
 int ocean::GetWalkability() const { return ANY_MOVE&~WALK; }
+
+truth ocean::DipInto(item* ToBeDipped, character* Who)
+{
+  auto brine = liquid::Spawn(BRINE);
+  ToBeDipped->DipInto(brine->SpawnMoreLiquid(ToBeDipped->GetDefaultSecondaryVolume()), Who);
+  delete brine;
+  return true;
+}

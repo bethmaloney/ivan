@@ -3789,6 +3789,8 @@ void character::PerformPlayerCommand(int Key, bool& HasActed, bool& ValidKeyPres
           HasActed = true;
         }
         else if(v.IsAdjacent(ZERO_V2)) MoveByVector(v);
+        else if(game::IsInWilderness())
+          ADD_MESSAGE("Auto-routing cannot be used while in wilderness.");
         else {
           ValidKeyPressed = true;
           HasActed = commandsystem::SpawnRoute(this, TPos);
@@ -9511,9 +9513,11 @@ void character::ShowAdventureInfo() const
 
 void character::ShowAdventureInfoAlt() const
 {
+  game::GetCurrentArea()->SendNewDrawRequest();
+  game::DrawEverything();
   while(true) {
-    felist List(CONST_S("What do you want to see?"));
-    List.AddEntry("n = nothing", LIGHT_GRAY, 0, NO_IMAGE, true);
+    felist List(CONST_S("Unfortunately you died. What do you want to see?"));
+    List.AddEntry("n = nothing (end the game)", LIGHT_GRAY, 0, NO_IMAGE, true);
     List.AddEntry("i = inventory", LIGHT_GRAY, 0, NO_IMAGE, true);
     List.AddEntry("m = message history", LIGHT_GRAY, 0, NO_IMAGE, true);
     List.AddEntry("k = kill list", LIGHT_GRAY, 0, NO_IMAGE, true);

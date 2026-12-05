@@ -12,8 +12,10 @@
 
 #include <ctime>
 #include <cctype>
+#include <cstdlib>
 
 #include <algorithm>
+#include <limits>
 #include <sys/types.h>
 #include <sys/stat.h>
 
@@ -625,6 +627,12 @@ int iosystem::StringQuestion(festring& Input,
   return NORMAL_EXIT;
 }
 
+static long long NumberQuestionClickValue(int Clicks)
+{
+  static constexpr int Values[] = {0, 1, 2, 3, 4, 5, 7, 10, 15, 20, 30, 40, 50, 60};
+  return Clicks < 14 ? Values[Clicks] : 10 * NumberQuestionClickValue(Clicks - 8);
+}
+
 /* Ask a question defined by Topic. This function only accepts numbers.
    The question is drawn to coordinates given by Pos. All fonts are Color
    colored. If Fade is true the question is asked on a black background
@@ -634,6 +642,7 @@ long iosystem::NumberQuestion(cfestring& Topic, v2 Pos, col16 Color,
                               truth Fade, truth ReturnZeroOnEsc)
 {
   bInUse=true;
+  int LastDirection = 0, Clicks = 0;
 
   v2 V(RES.X, 10); ///???????????
   bitmap BackUp(V, 0);
@@ -674,8 +683,14 @@ long iosystem::NumberQuestion(cfestring& Topic, v2 Pos, col16 Color,
           && LastKey != KEY_ENTER && LastKey != KEY_ESC
           && LastKey != KEY_HOME && LastKey != KEY_END
           && LastKey != KEY_LEFT && LastKey != KEY_RIGHT
+          && LastKey != KEY_UP && LastKey != KEY_DOWN
           && (LastKey != '-' || !Input.IsEmpty()))
+    {
       LastKey = GET_KEY(false);
+
+      if(LastKey != KEY_UP && LastKey != KEY_DOWN)
+        Clicks = 0;
+    }
 
     if(LastKey == KEY_BACK_SPACE)
     {
@@ -717,6 +732,27 @@ long iosystem::NumberQuestion(cfestring& Topic, v2 Pos, col16 Color,
       if(CursorPos > 0)
         --CursorPos;
 
+      continue;
+    }
+
+    if(LastKey == KEY_UP || LastKey == KEY_DOWN)
+    {
+      if(LastDirection != LastKey)
+      {
+        LastDirection = LastKey;
+        Clicks = 0;
+      }
+
+      constexpr long long Min = std::numeric_limits<int>::min();
+      constexpr long long Max = std::numeric_limits<int>::max();
+      const long long Current = std::max(Min, std::min(Max, std::strtoll(Input.CStr(), nullptr, 10)));
+      const long long Step = NumberQuestionClickValue(Clicks + 1) - NumberQuestionClickValue(Clicks);
+      const long long Next = std::max(Min, std::min(Max, Current + (LastKey == KEY_UP ? Step : -Step)));
+      if(Next > Min && Next < Max)
+        ++Clicks;
+      Input.Empty();
+      Input << static_cast<int>(Next);
+      CursorPos = std::min(CursorPos, static_cast<int>(Input.GetSize()));
       continue;
     }
 
