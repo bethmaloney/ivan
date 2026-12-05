@@ -94,3 +94,21 @@ test('the browser can fall back to the software HUD', async ({ page }) => {
   await expect.poll(() => Drew(page, 'HP: 37/37')).toBe(true);
   await expect.poll(() => Drew(page, 'UT lvl 1')).toBe(true);
 });
+
+test('a rest prompt keeps the software stats while the DOM HUD is covered', async ({ page }) => {
+  await Boot(page, Query);
+  await Press(page, Start);
+  const Stats = page.locator('#player-stats');
+  await expect(Stats).toContainText('HP: 37/37');
+  expect(await Drew(page, 'HP: 37/37')).toBe(false);
+
+  await Press(page, ['KeyH']);
+  await expect.poll(() => Drew(page, 'How many minutes to wait?')).toBe(true);
+  await expect(Stats).toBeHidden();
+  await expect(page.locator('#player-name')).toBeHidden();
+  expect(await Drew(page, 'HP: 37/37')).toBe(true);
+
+  await Press(page, ['Escape']);
+  await expect(Stats).toContainText('HP: 37/37');
+  await expect(page.locator('#player-name')).toContainText('the neutral human');
+});

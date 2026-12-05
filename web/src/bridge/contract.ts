@@ -42,12 +42,13 @@ export const Bridges: Record<string, Bridge> = {
     methods: ['firstRender', 'begin', 'flush', 'draw', 'cut', 'end', 'effect', 'finish']
   },
 
-  ivanMessageLog: {
-    source: 'Main/Source/message.cpp',
-    methods: ['show', 'hide']
-  },
   ivanPlayerHUD: {
     source: 'Main/Source/playerhud.cpp',
+    methods: ['show', 'hide']
+  },
+
+  ivanMessageLog: {
+    source: 'Main/Source/message.cpp',
     methods: ['show', 'hide']
   }
 };

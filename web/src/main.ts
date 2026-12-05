@@ -14,10 +14,10 @@ import * as Sfx from './audio/sfx.ts';
 import * as Music from './audio/music.ts';
 import * as Harness from './harness/report.ts';
 import * as Saves from './saves/saves.ts';
+import * as PlayerHUD from './ui/player-hud.ts';
 import * as Input from './input/input.ts';
 import * as MapCompare from './mapcompare/compare.ts';
 import * as MessageLog from './ui/message-log.ts';
-import * as PlayerHUD from './ui/player-hud.ts';
 import * as Analytics from './analytics/analytics.ts';
 import { Make as MakeAnalyticsClient } from './analytics/client.ts';
 
@@ -83,6 +83,8 @@ globalThis.ivanSaves = Saves.Api;
 Saves.Install();
 Loaded.push('saves');
 
+globalThis.ivanPlayerHUD = PlayerHUD.Install();
+
 /* No off switch: the browser build leaves key and pointer delivery to the page. */
 
 globalThis.ivanInput = Input.Api;
@@ -92,7 +94,6 @@ if(Input.Install())
 
 globalThis.ivanMapCompare = MapCompare.Install();
 globalThis.ivanMessageLog = MessageLog.Install();
-globalThis.ivanPlayerHUD = PlayerHUD.Install();
 
 /* Off by default, unlike every module above: in the list only when the bundle
    was built with IVAN_POSTHOG_KEY. */

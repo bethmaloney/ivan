@@ -216,20 +216,6 @@ button:hover {
 
 .message-log[hidden], .player-stats[hidden], .player-name[hidden] { display: none; }
 
-.message-row {
-  --log-x: calc(100cqw / var(--log-width));
-  --log-y: calc(100cqh / var(--log-height));
-  height: calc(12 * var(--log-y));
-  margin-inline: calc(13 * var(--log-x));
-  flex: none;
-  font: 600 min(calc(13.5 * var(--log-x)), calc(13.5 * var(--log-y))) / calc(12 * var(--log-y)) 'Spectral', Georgia, serif;
-  white-space: pre;
-}
-
-.message-row:last-child { margin-bottom: calc(7 * var(--log-y)); }
-.message-row > span { display: block; width: max-content; transform-origin: left; }
-.message-clock { font-family: 'IBM Plex Mono', monospace; }
-
 .player-stats {
   top: 0;
   right: 0;
@@ -271,6 +257,20 @@ button:hover {
   text-overflow: ellipsis;
   font: 600 max(9px, calc(14 * 100cqh / var(--name-height))) / 1 'Spectral', Georgia, serif;
 }
+
+.message-row {
+  --log-x: calc(100cqw / var(--log-width));
+  --log-y: calc(100cqh / var(--log-height));
+  height: calc(12 * var(--log-y));
+  margin-inline: calc(13 * var(--log-x));
+  flex: none;
+  font: 600 min(calc(13.5 * var(--log-x)), calc(13.5 * var(--log-y))) / calc(12 * var(--log-y)) 'Spectral', Georgia, serif;
+  white-space: pre;
+}
+
+.message-row:last-child { margin-bottom: calc(7 * var(--log-y)); }
+.message-row > span { display: block; width: max-content; transform-origin: left; }
+.message-clock { font-family: 'IBM Plex Mono', monospace; }
 
 /* ---- loading ----------------------------------------------------------- */
 
