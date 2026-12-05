@@ -30,6 +30,7 @@
 #include "felibdef.h"
 #include "festring.h"
 #include "graphics.h"
+#include "mapcompare.h"
 #include "whandler.h"
 
 #ifndef IVAN_VERSION
@@ -864,6 +865,10 @@ truth harness::NextReplayKey(int& Key, mouseclick& Mouse)
 
   ReplayExhausted = true;
   ReplayFile.close();
+
+#ifdef IVAN_WASM_BROWSER
+  mapcompare::Finish(drawlist::Renders, drawlist::Recorded);
+#endif
 
   std::cout << "harness: replay of " << ReplayFileName << " exhausted after "
             << ReplayCount << " keys, frame " << FrameIndex << ", rng "

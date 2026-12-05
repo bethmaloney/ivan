@@ -15,6 +15,7 @@
 #include "dbgmsgproj.h"
 #include <actions.h>
 #include "memorized.h"
+#include "mapcompare.h"
 
 lsquare*** eyecontroller::Map;
 
@@ -1173,12 +1174,26 @@ void lsquare::DrawParticles(long Color, truth DrawHere)
 
   v2 Pos = game::CalculateScreenCoordinates(GetPos());
 
+#ifdef IVAN_WASM_BROWSER
+  v2 Points[10];
+  const bool Track = mapcompare::TrackingBacking(DOUBLE_BUFFER);
+#endif
+
   for(int c = 0; c < 10; ++c)
   {
     cint X = VRAND() % 14;
     cint Y = VRAND() % 14;
     DOUBLE_BUFFER->PutPixel(Pos + v2(1 + X, 1 + Y), Color);
+#ifdef IVAN_WASM_BROWSER
+    if(Track)
+      Points[c] = v2(1 + X, 1 + Y);
+#endif
   }
+
+#ifdef IVAN_WASM_BROWSER
+  if(Track)
+    mapcompare::Effect("particles", Pos, Points, 10, Color);
+#endif
 
   Flags |= STRONG_NEW_DRAW_REQUEST; // Clean the pixels from the screen afterwards
 
@@ -1445,6 +1460,18 @@ v2 lsquare::DrawLightning(v2 StartPos, long Color, int Direction, truth DrawHere
 
   B.Dest = game::CalculateScreenCoordinates(GetPos());
   Empty.NormalMaskedBlit(B);
+#ifdef IVAN_WASM_BROWSER
+  if(mapcompare::TrackingBacking(DOUBLE_BUFFER))
+  {
+    v2 Points[TILE_SIZE * TILE_SIZE];
+    int Count = 0;
+    for(int y = 0; y < TILE_SIZE; ++y)
+      for(int x = 0; x < TILE_SIZE; ++x)
+        if(Empty.GetPixel(x, y) != TRANSPARENT_COLOR)
+          Points[Count++] = v2(x, y);
+    mapcompare::Effect("lightning", B.Dest, Points, Count, Color);
+  }
+#endif
   Flags |= STRONG_NEW_DRAW_REQUEST;
 
   if(DrawHere)

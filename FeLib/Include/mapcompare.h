@@ -11,13 +11,17 @@ namespace mapcompare
 
   bool Wanted(ulong Render);
   void Begin(ulong Render, const bitmap* Map, const bitmap* Tile,
-             int Dungeon, int Level, v2 Camera, v2 Origin, v2 Extent);
+             bool World, v2 Origin, v2 Extent);
   void Flush();
   void Draw(const char* Op, const bitmap* Source, const bitmap* Dest,
             v2 Src, v2 Dst, v2 Size, unsigned Arg, unsigned Color, unsigned Custom);
   void Cut(const char* Reason);
   bool IsTile(const bitmap* Bitmap);
   void End();
+  bool TrackingBacking(const bitmap* Bitmap);
+  void Backing(const char* Op, const bitmap* Source, cblitdata& Data);
+  void Effect(const char* Kind, v2 Origin, const v2* Points, int Count, col16 Color);
+  void Finish(ulong Renders, ulong Commands);
 }
 
 #endif

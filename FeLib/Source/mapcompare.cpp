@@ -10,11 +10,10 @@ EM_JS(int, IvanMapCompareFirst, (), {
 });
 
 EM_JS(int, IvanMapCompareBegin,
-      (int Render, int W, int H, int TW, int TH, int Planes, int Dungeon, int Level,
-       int CX, int CY, int X, int Y, int Width, int Height, const void* Reference), {
+      (int Render, int W, int H, int TW, int TH, int Planes, int World,
+       int X, int Y, int Width, int Height), {
   var Probe = globalThis.ivanMapCompare;
-  return Probe && Probe.begin(Render, W, H, TW, TH, Planes, Dungeon, Level, CX, CY,
-                             X, Y, Width, Height, HEAPU16, Reference);
+  return Probe && Probe.begin(Render, W, H, TW, TH, Planes, World, X, Y, Width, Height);
 });
 
 EM_JS(void, IvanMapCompareFlush, (), {
@@ -25,10 +24,10 @@ EM_JS(void, IvanMapCompareFlush, (), {
 EM_JS(int, IvanMapCompareDraw,
       (const char* Op, int Source, int Dest, int SX, int SY, int X, int Y, int W, int H,
        unsigned Arg, unsigned Color, unsigned Custom, int SW, int SH,
-       const void* Image, const void* Alpha, const void* Priority), {
+       const void* Image, const void* Alpha, const void* Priority, int Backing), {
   var Probe = globalThis.ivanMapCompare;
   return Probe && Probe.draw(UTF8ToString(Op), Source, Dest, SX, SY, X, Y, W, H, Arg, Color,
-                            Custom, SW, SH, Image, Alpha, Priority, HEAPU8);
+                            Custom, SW, SH, Image, Alpha, Priority, HEAPU8, Backing);
 });
 
 EM_JS(int, IvanMapCompareCut, (const char* Reason), {
@@ -39,6 +38,18 @@ EM_JS(int, IvanMapCompareCut, (const char* Reason), {
 EM_JS(void, IvanMapCompareEnd, (const void* Reference), {
   var Probe = globalThis.ivanMapCompare;
   if(Probe) Probe.end(HEAPU16, Reference);
+});
+
+EM_JS(void, IvanMapCompareEffect,
+      (const char* Kind, int X, int Y, const v2* Points, int Count, unsigned Color, const void* Reference), {
+  var Probe = globalThis.ivanMapCompare;
+  if(Probe) Probe.effect(UTF8ToString(Kind), X, Y, HEAP32.subarray(Points >>> 2, (Points >>> 2) + 2 * Count),
+                         Color, HEAPU16, Reference);
+});
+
+EM_JS(void, IvanMapCompareFinish, (int Renders, int Commands), {
+  var Probe = globalThis.ivanMapCompare;
+  if(Probe) Probe.finish(Renders, Commands);
 });
 
 namespace
@@ -55,26 +66,44 @@ namespace
   {
     return Plane ? Plane[0] : nullptr;
   }
+
+  bool SendDraw(const char* Op, const bitmap* Source, const bitmap* Dest,
+                v2 Src, v2 Dst, v2 Size, unsigned Arg, unsigned Color, unsigned Custom, bool Backing)
+  {
+    const int From = Role(Source);
+    const bitmap* External = From ? nullptr : Source;
+    const v2 SourceSize = Source ? Source->GetSize() : v2(0, 0);
+    return IvanMapCompareDraw(Op, From, Role(Dest), Src.X, Src.Y, Dst.X, Dst.Y,
+                              Size.X, Size.Y, Arg, Color, Custom, SourceSize.X, SourceSize.Y,
+                              External ? Pixels(External->GetImage()) : nullptr,
+                              External ? Pixels(External->GetAlphaMap()) : nullptr,
+                              External ? Pixels(External->GetPriorityMap()) : nullptr, Backing);
+  }
 }
 
 bool mapcompare::Active = false;
 
-bool mapcompare::Wanted(ulong Render)
+static int FirstRender()
 {
   static const int First = IvanMapCompareFirst();
-  return First >= 0 && Render >= ulong(First) && Render - ulong(First) < 3;
+  return First;
+}
+
+bool mapcompare::Wanted(ulong Render)
+{
+  const int First = FirstRender();
+  return First == -2 || (First >= 0 && Render >= ulong(First) && Render - ulong(First) < 3);
 }
 
 void mapcompare::Begin(ulong Render, const bitmap* MapBitmap, const bitmap* TileBitmap,
-                       int Dungeon, int Level, v2 Camera, v2 Origin, v2 Extent)
+                       bool World, v2 Origin, v2 Extent)
 {
   Map = MapBitmap;
   Tile = TileBitmap;
   const v2 Size = Map->GetSize(), TileSize = Tile->GetSize();
   Active = IvanMapCompareBegin(Render, Size.X, Size.Y, TileSize.X, TileSize.Y,
-                              (Tile->GetPriorityMap() ? 1 : 0) | (Map->GetPriorityMap() ? 2 : 0), Dungeon, Level,
-                              Camera.X, Camera.Y, Origin.X, Origin.Y, Extent.X, Extent.Y,
-                              Pixels(Map->GetImage()));
+                              (Tile->GetPriorityMap() ? 1 : 0) | (Map->GetPriorityMap() ? 2 : 0),
+                              World, Origin.X, Origin.Y, Extent.X, Extent.Y);
 }
 
 void mapcompare::Flush()
@@ -85,14 +114,7 @@ void mapcompare::Flush()
 void mapcompare::Draw(const char* Op, const bitmap* Source, const bitmap* Dest,
                       v2 Src, v2 Dst, v2 Size, unsigned Arg, unsigned Color, unsigned Custom)
 {
-  const int From = Role(Source);
-  const bitmap* External = From ? nullptr : Source;
-  const v2 SourceSize = Source ? Source->GetSize() : v2(0, 0);
-  Active = IvanMapCompareDraw(Op, From, Role(Dest), Src.X, Src.Y, Dst.X, Dst.Y,
-                             Size.X, Size.Y, Arg, Color, Custom, SourceSize.X, SourceSize.Y,
-                             External ? Pixels(External->GetImage()) : nullptr,
-                             External ? Pixels(External->GetAlphaMap()) : nullptr,
-                             External ? Pixels(External->GetPriorityMap()) : nullptr);
+  Active = SendDraw(Op, Source, Dest, Src, Dst, Size, Arg, Color, Custom, false);
 }
 
 void mapcompare::Cut(const char* Reason)
@@ -109,6 +131,33 @@ void mapcompare::End()
 {
   IvanMapCompareEnd(Pixels(Map->GetImage()));
   Active = false;
+}
+
+bool mapcompare::TrackingBacking(const bitmap* Bitmap)
+{
+  return FirstRender() == -2 && !Active && Bitmap == Map;
+}
+
+void mapcompare::Backing(const char* Op, const bitmap* Source, cblitdata& Data)
+{
+  if(!TrackingBacking(Data.Bitmap))
+    return;
+
+  SendDraw(Op, Source, Data.Bitmap, Data.Src, Data.Dest, Data.Border,
+           Data.Luminance, Data.MaskColor, Data.CustomData, true);
+}
+
+void mapcompare::Effect(const char* Kind, v2 Origin, const v2* Points, int Count, col16 Color)
+{
+  static_assert(sizeof(v2) == 2 * sizeof(int) && offsetof(v2, Y) == sizeof(int), "effect points are two ints");
+  if(Count)
+    IvanMapCompareEffect(Kind, Origin.X, Origin.Y, Points, Count, Color, Pixels(Map->GetImage()));
+}
+
+void mapcompare::Finish(ulong Renders, ulong Commands)
+{
+  if(FirstRender() == -2)
+    IvanMapCompareFinish(Renders, Commands);
 }
 
 #endif

@@ -12,6 +12,8 @@
 
 /* Compiled through areaset.cpp */
 
+#include "mapcompare.h"
+
 area::area(int InitXSize, int InitYSize)
 {
   Initialize(InitXSize, InitYSize);
@@ -76,15 +78,18 @@ void area::SendNewDrawRequest()
     for(int y = YMin; y < YMax; ++y)
       Map[x][y]->SendStrongNewDrawRequest();
 
-  igraph::GetBackGround()->FastBlit(DOUBLE_BUFFER);
-  DOUBLE_BUFFER->DrawRectangle(topLeftCorner.X-iOutlineThickness, topLeftCorner.Y-iOutlineThickness,
-                               17 + (game::GetScreenXSize() << 4), //outline of (possibly shrinked) dungeon area related to camera too
-                               33 + (game::GetScreenYSize() << 4), //outline of (possibly shrinked) dungeon area related to camera too
-                               DARK_GRAY, true);
-  DOUBLE_BUFFER->Fill(topLeftCorner.X, topLeftCorner.Y,
-                      game::GetScreenXSize() << 4, // unknown area (possibly shrinked) dungeon area related to camera too
-                      game::GetScreenYSize() << 4, // unknown area (possibly shrinked) dungeon area related to camera too
-                      BLACK);
+  const v2 Extent(game::GetScreenXSize() << 4, game::GetScreenYSize() << 4);
+  const v2 Left = topLeftCorner - v2(iOutlineThickness, iOutlineThickness);
+  const v2 Right = topLeftCorner + v2(1, 1) + Extent;
+  const bitmap* Background = igraph::GetBackGround();
+#ifdef IVAN_WASM_BROWSER
+  mapcompare::Backing("fast", Background, { DOUBLE_BUFFER, {}, {}, {}, { 0 }, 0, 0 });
+  mapcompare::Backing("rect", nullptr, { DOUBLE_BUFFER, {}, Left, Right, { 0 }, DARK_GRAY, 1 });
+  mapcompare::Backing("fill", nullptr, { DOUBLE_BUFFER, {}, topLeftCorner, Extent, { 0 }, BLACK, 0 });
+#endif
+  Background->FastBlit(DOUBLE_BUFFER);
+  DOUBLE_BUFFER->DrawRectangle(Left, Right, DARK_GRAY, true);
+  DOUBLE_BUFFER->Fill(topLeftCorner, Extent, BLACK);
 }
 
 square* area::GetNeighbourSquare(v2 Pos, int I) const

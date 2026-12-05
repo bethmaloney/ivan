@@ -3200,13 +3200,14 @@ void game::DrawEverythingNoBlit(truth AnimationDraw)
 
     drawlist::capture Capture(DOUBLE_BUFFER);
 #ifdef IVAN_WASM_BROWSER
-    if(!IsInWilderness() && mapcompare::Wanted(drawlist::Renders))
+    if(mapcompare::Wanted(drawlist::Renders))
     {
+      const area* Area = GetCurrentArea();
       const v2 First(Max(Camera.X, 0), Max(Camera.Y, 0));
-      const v2 End(Min(GetCurrentLevel()->GetXSize(), Camera.X + GetScreenXSize()),
-                   Min(GetCurrentLevel()->GetYSize(), Camera.Y + GetScreenYSize()));
+      const v2 End(Min(Area->GetXSize(), Camera.X + GetScreenXSize()),
+                   Min(Area->GetYSize(), Camera.Y + GetScreenYSize()));
       mapcompare::Begin(drawlist::Renders, DOUBLE_BUFFER, igraph::GetTileBuffer(),
-                        GetCurrentDungeonIndex(), GetCurrentLevelIndex(), Camera,
+                        IsInWilderness(),
                         CalculateScreenCoordinates(First), (End - First) * TILE_SIZE);
     }
 #endif

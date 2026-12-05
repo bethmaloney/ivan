@@ -1,51 +1,47 @@
 import * as Query from '../platform/query.ts';
-import { Inside, Renderer, Require } from './renderer.ts';
-import type { Control, Rect } from './renderer.ts';
+import { Inside, Renderer, Require, UnsupportedDraw } from './renderer.ts';
+import type { Control, Draw, Rect } from './renderer.ts';
 
 const Windows = 3;
-const DefaultCrop: Rect = [480, 240, 112, 32];
-const MaxPixels = 8192;
+const ControlCrop: Rect = [480, 240, 112, 32];
+
+interface Command {
+  index: number;
+  op: string;
+  source: number;
+  src: Draw['src'];
+  dst: Rect;
+  arg: number;
+  color: number;
+  custom: number;
+}
 
 interface Difference {
+  render: number;
   x: number;
   y: number;
   software: number;
-  shadow: number;
+  shadow: number | null;
+  command: Command | null;
 }
 
-interface Frame {
+function Counts() {
+  return {
+    renders: 0, exactRenders: 0, commands: 0, flushes: 0, sourceVersions: 0, aliasCuts: 0,
+    worldRenders: 0, pixels: 0, compared: 0, matched: 0, mismatches: 0, undefinedPixels: 0,
+    retained: 0, retainedNonzero: 0, priorityAdmittedPixels: 0, priorityRejectedPixels: 0
+  };
+}
+
+type Counts = ReturnType<typeof Counts>;
+type Frame = Omit<Counts, 'renders' | 'exactRenders' | 'worldRenders'> & {
   render: number;
-  commands: number;
-  flushes: number;
-  sourceVersions: number;
-  aliasCuts: number;
-  compared: number;
-  undefinedPixels: number;
-  retained: number;
-  retainedNonzero: number;
-  priorityAdmittedPixels: number;
-  priorityRejectedPixels: number;
-  mismatches: number;
+  area: Rect;
+  world: boolean;
   firstMismatch: Difference | null;
-  softwareHash: string;
-  shadowHash: string;
-}
-
-interface Counts {
-  commands: number;
-  flushes: number;
-  sourceVersions: number;
-  aliasCuts: number;
-}
-
-function ReadReference(Heap: Uint16Array, Address: number, Width: number, [X, Y, W, H]: Rect): Uint16Array {
-  const Crop = new Uint16Array(W * H);
-  for(let Row = 0; Row < H; Row++) {
-    const Start = (Address >>> 1) + (Y + Row) * Width + X;
-    Crop.set(Heap.subarray(Start, Start + W), Row * W);
-  }
-  return Crop;
-}
+  softwareHash?: string;
+  shadowHash?: string;
+};
 
 function Digest(Pixels: Uint16Array, Stride: number): string {
   let Hash = 0x811c9dc5;
@@ -57,101 +53,116 @@ function Digest(Pixels: Uint16Array, Stride: number): string {
   return (Hash >>> 0).toString(16).padStart(8, '0');
 }
 
-function CropSetting(): Rect {
-  const Value = Query.Setting('mapcrop');
-  if(Value === null)
-    return DefaultCrop;
-  Require(/^\d+,\d+,\d+,\d+$/.test(Value), 'mapcrop must be x,y,width,height');
-  const [X, Y, W, H] = Value.split(',').map(Number) as [number, number, number, number];
-  Require([X, Y, W, H].every(Number.isSafeInteger) && W > 0 && H > 0 && W * H <= MaxPixels,
-          'mapcrop exceeds the 8192-pixel limit or is empty');
-  return [X, Y, W, H];
-}
-
 export function Install() {
   const Pick = Query.Setting('mapcompare');
+  const Sweep = Pick === 'all';
   let First = -1;
-  let Crop = DefaultCrop;
+  let Crop: Rect | null = null;
   let Mode: Control = 'exact';
   let Status: 'off' | 'waiting' | 'capturing' | 'complete' | 'unsupported' = 'off';
   let Failure: { render: number | null; command: number; reason: string } | null = null;
+  let Expected: { renders: number; commands: number } | null = null;
   let GPU: Renderer | null = null;
   let Driver: string | null = null;
-  let Scene: string | null = null;
+  let Size: Draw['src'] = [0, 0];
+  let TileSize: Draw['src'] = [0, 0];
+  let TilePriority = false;
+  let Area: Rect = [0, 0, 0, 0];
   let Render: number | null = null;
-  let Width = 0;
-  let Previous: Uint16Array | null = null;
-  let Touched: Uint8Array | null = null;
-  let Counts = NewCounts();
+  let World = false;
+  let FrameCounts = Counts();
+  const Total = Counts();
   const Frames: Frame[] = [];
-
-  function NewCounts(): Counts {
-    return { commands: 0, flushes: 0, sourceVersions: 0, aliasCuts: 0 };
-  }
-
-  function Release(): void {
-    GPU?.close();
-    GPU = null;
-    Previous = Touched = null;
-  }
+  const Ops: Record<string, number> = {};
+  const BackingOps: Record<string, number> = {};
+  const Unsupported: Record<string, number> = {};
+  const Effects: Record<string, { draws: number; pixels: number; mismatches: number }> = {};
+  let FirstMismatch: Difference | null = null;
+  let FirstUnsupported: { render: number | null; op: string; reason: string } | null = null;
+  let WorstFrame: Frame | null = null;
+  let UntrackedBacking = false;
+  let Stamps = new Uint32Array(0);
+  const Commands: Command[] = [];
 
   function Fail(Error_: unknown): false {
     Status = 'unsupported';
-    Failure = { render: Render, command: Counts.commands, reason: String(Error_) };
-    Release();
+    Failure = { render: Render, command: FrameCounts.commands, reason: String(Error_) };
+    GPU?.close();
+    GPU = null;
     return false;
   }
 
-  function At(I: number): { x: number; y: number } {
-    return { x: Crop[0] + I % Crop[2], y: Crop[1] + Math.floor(I / Crop[2]) };
+  function Note(Kind: string, Reason: string): void {
+    Unsupported[Kind] = (Unsupported[Kind] ?? 0) + 1;
+    FirstUnsupported ??= { render: Render, op: Kind, reason: Reason };
   }
 
   if(Pick !== null && Pick !== 'off') {
     try {
-      Require(/^\d+$/.test(Pick) && Number(Pick) <= 0x7ffffffc, 'mapcompare must be a render index');
-      Crop = CropSetting();
+      Require(Sweep || (/^\d+$/.test(Pick) && Number(Pick) <= 0x7ffffffc),
+              'mapcompare must be all or a starting render index');
       const Control = Query.Setting('mapcontrol') ?? 'exact';
       Require(Control === 'exact' || Control === 'unlit' || Control === 'no-priority' || Control === 'discard-map',
               'unknown mapcontrol');
       Mode = Control;
-      First = Number(Pick);
+      if(!Sweep) {
+        const Value = Query.Setting('mapcrop');
+        if(Value === null)
+          Crop = ControlCrop;
+        else {
+          Require(/^\d+,\d+,\d+,\d+$/.test(Value), 'mapcrop must be x,y,width,height');
+          Crop = Value.split(',').map(Number) as unknown as Rect;
+        }
+      }
+      First = Sweep ? -2 : Number(Pick);
       Status = 'waiting';
     } catch(Error_) {
       Fail(Error_);
     }
   }
 
+  function NewGPU(): Renderer {
+    const Renderer_ = new Renderer(Size, TileSize, TilePriority, Mode);
+    Driver = Renderer_.driver;
+    return Renderer_;
+  }
+
   return {
     firstRender: () => First,
 
     begin(Index: number, W: number, H: number, TW: number, TH: number, Planes: number,
-          Dungeon: number, Level: number, CX: number, CY: number,
-          X: number, Y: number, LogicalW: number, LogicalH: number, Heap: Uint16Array, Address: number): boolean {
-      if(Status !== 'waiting' && Status !== 'capturing')
+          IsWorld: number, X: number, Y: number, Width: number, Height: number): boolean {
+      if(Status === 'complete' || Status === 'unsupported')
         return false;
-      Render = Index;
-      Counts = NewCounts();
       try {
-        Require(Index === First + Frames.length, 'a requested dungeon render was skipped');
-        Require(!(Planes & 2), 'map with a priority plane is outside this comparison');
-        const Key = [W, H, TW, TH, Planes, Dungeon, Level, CX, CY].join(',');
-        Require(!Scene || Scene === Key, 'level, camera, or bitmap geometry changed');
-        Require(Inside(Crop, [X, Y, LogicalW, LogicalH]) && Inside(Crop, [0, 0, W, H]), 'crop outside live dungeon map');
-        Width = W;
-        Scene = Key;
-        if(Previous) {
-          // Audit intervening off-list writes; no software words initialize a GPU target.
-          const Before = ReadReference(Heap, Address, Width, Crop);
-          const Changed = Before.findIndex((Word, I) => Word !== Previous?.[I]);
-          if(Changed !== -1) {
-            const Pos = At(Changed);
-            throw new Error(`software crop changed between renders at (${Pos.x},${Pos.y}): ${Previous[Changed]} → ${Before[Changed]}`);
-          }
+        Render = Index;
+        Require(Index === (Sweep ? 0 : First) + Total.renders, `unexpected render index: ${Index}`);
+        Area = Crop ?? [X, Y, Width, Height];
+        World = !!IsWorld;
+        FrameCounts = Counts();
+        Commands.length = 0;
+        Require(Inside(Area, [0, 0, W, H]), `map area outside the framebuffer: ${Area}`);
+        Require(!(Planes & 2), 'map has an unsupported priority plane');
+        if(Size[0] !== W || Size[1] !== H || TileSize[0] !== TW || TileSize[1] !== TH
+           || TilePriority !== !!(Planes & 1)) {
+          GPU?.close();
+          GPU = null;
+          Size = [W, H];
+          TileSize = [TW, TH];
+          TilePriority = !!(Planes & 1);
         }
-        GPU ??= new Renderer([W, H], [TW, TH], !!(Planes & 1), Mode);
-        Driver = GPU.driver;
-        GPU.begin(Crop);
-        Touched = new Uint8Array(Crop[2] * Crop[3]);
+        const New = !GPU;
+        GPU ??= NewGPU();
+        GPU.begin(Sweep ? [0, 0, W, H] : Area);
+        if(New && Sweep && Mode !== 'discard-map')
+          GPU.draw({
+            op: 'clear', source: 0, dest: 1, src: [0, 0], dst: [0, 0, W, H], arg: 0, color: 0,
+            custom: 0, sourceSize: [0, 0], image: 0, alpha: 0, priority: 0
+          }, new Uint8Array(0));
+        if(Stamps.length !== Area[2] * Area[3])
+          Stamps = new Uint32Array(Area[2] * Area[3]);
+        else
+          Stamps.fill(0);
         Status = 'capturing';
         return true;
       } catch(Error_) {
@@ -160,88 +171,167 @@ export function Install() {
     },
 
     flush(): void {
-      Counts.flushes++;
+      FrameCounts.flushes++;
     },
 
     draw(Op: string, Source: number, Dest: number, SX: number, SY: number, X: number, Y: number,
          W: number, H: number, Arg: number, Color: number, Custom: number, SW: number, SH: number,
-         Image: number, Alpha: number, Priority: number, Heap: Uint8Array): boolean {
-      if(!GPU || !Touched)
+         Image: number, Alpha: number, Priority: number, Heap: Uint8Array, Backing: number): boolean {
+      if(!GPU)
         return false;
-      Counts.commands++;
+      const Index = Backing ? BackingOps : Ops;
+      if(!Backing)
+        FrameCounts.commands++;
+      Index[Op] = (Index[Op] ?? 0) + 1;
+      if(UntrackedBacking)
+        return true;
+      const D: Draw = {
+        op: Op, source: Source, dest: Dest, src: [SX, SY], dst: [X, Y, W, H], arg: Arg, color: Color,
+        custom: Custom, sourceSize: [SW, SH], image: Image >>> 0, alpha: Alpha >>> 0, priority: Priority >>> 0
+      };
       try {
-        const Box = GPU.draw({
-          op: Op, source: Source, dest: Dest, src: [SX, SY], dst: [X, Y, W, H], arg: Arg, color: Color,
-          custom: Custom, sourceSize: [SW, SH], image: Image >>> 0, alpha: Alpha >>> 0, priority: Priority >>> 0
-        }, Heap);
-        if(Image)
-          Counts.sourceVersions++;
-        if(Box) {
-          const [Left, Top, Width, Height] = Crop;
+        const Box = GPU.draw(D, Heap);
+        if(Image && !Backing)
+          FrameCounts.sourceVersions++;
+        if(Box && !Backing) {
+          const [Left, Top, Width, Height] = Area;
           const X0 = Math.max(Box[0], Left) - Left;
           const X1 = Math.min(Box[0] + Box[2], Left + Width) - Left;
           const Y0 = Math.max(Box[1], Top);
           const Y1 = Math.min(Box[1] + Box[3], Top + Height);
-          if(X1 > X0)
-            for(let Y = Y0; Y < Y1; Y++)
-              Touched.fill(1, (Y - Top) * Width + X0, (Y - Top) * Width + X1);
+          if(X1 > X0 && Y1 > Y0) {
+            Commands.push({ index: FrameCounts.commands, op: Op, source: Source, src: D.src, dst: D.dst,
+                            arg: Arg, color: Color, custom: Custom });
+            for(let Row = Y0; Row < Y1; Row++)
+              Stamps.fill(Commands.length, (Row - Top) * Width + X0, (Row - Top) * Width + X1);
+          }
         }
-        return true;
       } catch(Error_) {
-        return Fail(Error_);
+        if(!(Error_ instanceof UnsupportedDraw))
+          return Fail(Error_);
+        Note(Op, String(Error_));
       }
-    },
-
-    cut(Reason: string): boolean {
-      if(Reason !== 'source alias')
-        return Fail(Reason);
-      Counts.aliasCuts++;
       return true;
     },
 
-    end(Heap: Uint16Array, Address: number): void {
-      if(!GPU || !Touched || Render === null)
+    cut(Reason: string): boolean {
+      if(Reason === 'source alias')
+        FrameCounts.aliasCuts++;
+      else {
+        Note(Reason, Reason);
+        // A later source may derive from the software map; never upload it.
+        UntrackedBacking = true;
+      }
+      return true;
+    },
+
+    effect(Kind: string, X: number, Y: number, Points: Int32Array, Color: number,
+           Heap: Uint16Array, Address: number): void {
+      if(!GPU || UntrackedBacking)
         return;
       try {
-        const Output = GPU.read(Crop);
-        const Software = ReadReference(Heap, Address, Width, Crop);
-        const Result: Frame = {
-          render: Render, ...Counts, compared: 0, undefinedPixels: 0, retained: 0, retainedNonzero: 0,
-          priorityAdmittedPixels: 0, priorityRejectedPixels: 0,
-          mismatches: 0, firstMismatch: null, softwareHash: Digest(Software, 1), shadowHash: Digest(Output, 4)
+        const Box: Rect = [X, Y, 16, 16];
+        Require(Inside(Box, [0, 0, ...Size]), `effect tile outside the framebuffer: ${Box}`);
+        const Effect = Effects[Kind] ??= { draws: 0, pixels: 0, mismatches: 0 };
+        const Draw: Draw = {
+          op: 'fill', source: 0, dest: 1, src: [0, 0], dst: [0, 0, 1, 1], arg: 0, color: Color,
+          custom: 0, sourceSize: [0, 0], image: 0, alpha: 0, priority: 0
         };
-        for(let I = 0; I < Software.length; I++) {
-          const Flags = Output[4 * I + 2]!;
-          if(!(Flags & 1)) {
-            Result.undefinedPixels++;
-            continue;
-          }
-          Result.compared++;
-          if(Previous && !Touched[I]) {
-            Result.retained++;
-            if(Software[I])
-              Result.retainedNonzero++;
-          }
-          if(Touched[I] && (Flags & 2))
-            Result.priorityAdmittedPixels++;
-          if(Touched[I] && (Flags & 4))
-            Result.priorityRejectedPixels++;
-          if(Output[4 * I] !== Software[I]) {
-            Result.mismatches++;
-            Result.firstMismatch ??= { ...At(I), software: Software[I]!, shadow: Output[4 * I]! };
+        const Empty = new Uint8Array(0);
+        for(let I = 0; I < Points.length; I += 2)
+          GPU.draw({ ...Draw, dst: [X + Points[I]!, Y + Points[I + 1]!, 1, 1] }, Empty);
+        const Output = GPU.read(Box);
+        Effect.draws++;
+        Effect.pixels += Points.length / 2;
+        for(let I = 0; I < Points.length; I += 2) {
+          const DX = Points[I]!, DY = Points[I + 1]!;
+          const Software = Heap[(Address >>> 1) + (Y + DY) * Size[0] + X + DX];
+          if(Output[(DY * 16 + DX) * 4] !== Software)
+            Effect.mismatches++;
+        }
+      } catch(Error_) {
+        Note(Kind, String(Error_));
+      }
+    },
+
+    end(Heap: Uint16Array, Address: number): void {
+      if(!GPU || Render === null)
+        return;
+      try {
+        const [Left, Top, Width, Height] = Area;
+        const Output = GPU.read(Area);
+        const { renders: _R, exactRenders: _E, worldRenders: _W, ...Metrics } = FrameCounts;
+        const Result: Frame = { render: Render, area: Area, world: World, ...Metrics, firstMismatch: null };
+        const Sample = Sweep ? null : new Uint16Array(Stamps.length);
+        Result.pixels = Stamps.length;
+        for(let Row = 0, I = 0; Row < Height; Row++) {
+          let Ref = (Address >>> 1) + (Top + Row) * Size[0] + Left;
+          for(let Column = 0; Column < Width; Column++, I++, Ref++) {
+            const Software = Heap[Ref]!;
+            const Flags = Output[4 * I + 2]!;
+            const Shadow = UntrackedBacking || !(Flags & 1) ? null : Output[4 * I]!;
+            if(Sample)
+              Sample[I] = Software;
+            if(Shadow === null)
+              Result.undefinedPixels++;
+            else {
+              Result.compared++;
+              if(!Stamps[I] && Total.renders) {
+                Result.retained++;
+                if(Software)
+                  Result.retainedNonzero++;
+              }
+              if(Stamps[I] && (Flags & 2))
+                Result.priorityAdmittedPixels++;
+              if(Stamps[I] && (Flags & 4))
+                Result.priorityRejectedPixels++;
+              if(Shadow === Software)
+                Result.matched++;
+              else
+                Result.mismatches++;
+            }
+            if(Shadow !== Software)
+              Result.firstMismatch ??= { render: Render, x: Left + Column, y: Top + Row,
+                                         software: Software, shadow: Shadow, command: Commands[Stamps[I]! - 1] ?? null };
           }
         }
-        Previous = Software;
-        Frames.push(Result);
-        if(Frames.length === Windows) {
+        if(Sample) {
+          Result.softwareHash = Digest(Sample, 1);
+          Result.shadowHash = Digest(Output, 4);
+          Frames.push(Result);
+        } else if(Result.firstMismatch && Frames.length < 8) {
+          Frames.push(Result);
+        }
+        for(const Key of Object.keys(Metrics) as (keyof typeof Metrics)[])
+          Total[Key] += Result[Key];
+        Total.renders++;
+        Total.worldRenders += Number(World);
+        Total.exactRenders += Number(!Result.firstMismatch);
+        FirstMismatch ??= Result.firstMismatch;
+        if(Result.firstMismatch && (!WorstFrame || Result.mismatches > WorstFrame.mismatches))
+          WorstFrame = Result;
+        if(!Sweep && Total.renders === Windows) {
           Status = 'complete';
-          Release();
+          GPU.close();
+          GPU = null;
         }
       } catch(Error_) {
         Fail(Error_);
       }
     },
 
-    stats: () => ({ status: Status, mode: Mode, crop: Crop, driver: Driver, failure: Failure, frames: Frames.slice() })
+    finish(Renders: number, Draws: number): void {
+      Expected = { renders: Renders, commands: Draws };
+      if(Status === 'capturing') {
+        Status = 'complete';
+        GPU?.close();
+        GPU = null;
+      }
+    },
+
+    stats: () => ({ status: Status, mode: Mode, crop: Crop, driver: Driver, failure: Failure, expected: Expected,
+                    total: { ...Total }, firstMismatch: FirstMismatch, ops: { ...Ops },
+                    unsupported: { ...Unsupported }, firstUnsupported: FirstUnsupported, backingOps: { ...BackingOps },
+                    effects: structuredClone(Effects), worstFrame: WorstFrame, frames: Frames.slice() })
   };
 }

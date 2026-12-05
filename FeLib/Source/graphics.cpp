@@ -15,6 +15,10 @@
 #include <iostream>
 #include <sstream>
 
+#ifdef IVAN_WASM_BROWSER
+#include <emscripten.h>
+#endif
+
 #include "graphics.h"
 #include "bitmap.h"
 #include "whandler.h"
@@ -630,7 +634,16 @@ void graphics::BlitDBToScreen()
 
   SDL_RenderClear(Renderer);
   SDL_RenderCopy(Renderer, Texture, NULL, NULL);
+#ifdef IVAN_WASM_BROWSER
+  // This hint also gates SDL_Delay, so disable it only for the swap.
+  SDL_SetHintWithPriority(SDL_HINT_EMSCRIPTEN_ASYNCIFY, "0", SDL_HINT_OVERRIDE);
+#endif
   SDL_RenderPresent(Renderer);
+
+#ifdef IVAN_WASM_BROWSER
+  SDL_ResetHint(SDL_HINT_EMSCRIPTEN_ASYNCIFY);
+  emscripten_sleep(0);
+#endif
 }
 
 void graphics::SetScale(int NewScale)

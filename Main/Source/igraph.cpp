@@ -14,6 +14,7 @@
 
 #include "igraph.h"
 #include "drawlist.h"
+#include "mapcompare.h"
 #include "felist.h"
 #include "bitmap.h"
 #include "graphics.h"
@@ -217,15 +218,26 @@ void igraph::DrawCursor(v2 Pos, int CursorData, int Index)
 
   if(!(CursorData & (CURSOR_FLASH|CURSOR_TARGET)))
   {
+#ifdef IVAN_WASM_BROWSER
+    mapcompare::Backing("lummask", CursorBitmap, BlitData);
+#endif
     CursorBitmap->LuminanceMaskedBlit(BlitData);
     return;
   }
+
+  auto AlphaBlit = [&]
+  {
+#ifdef IVAN_WASM_BROWSER
+    mapcompare::Backing("alphalum", CursorBitmap, BlitData);
+#endif
+    CursorBitmap->AlphaLuminanceBlit(BlitData);
+  };
 
   if(!(CursorData & CURSOR_TARGET))
   {
     int Tick = GET_TICK() & 31;
     CursorBitmap->FillAlpha(95 + 10 * abs(Tick - 16));
-    CursorBitmap->AlphaLuminanceBlit(BlitData);
+    AlphaBlit();
     return;
   }
 
@@ -234,11 +246,11 @@ void igraph::DrawCursor(v2 Pos, int CursorData, int Index)
   int Base = Frame << 4;
   BlitData.Src.X = SrcX + (CursorData & CURSOR_BIG ? Base << 1 : Base);
   CursorBitmap->FillAlpha(255 - (Tick & 0xF) * 16);
-  CursorBitmap->AlphaLuminanceBlit(BlitData);
+  AlphaBlit();
   Base = ((Frame + 1) % 3) << 4;
   BlitData.Src.X = SrcX + (CursorData & CURSOR_BIG ? Base << 1 : Base);
   CursorBitmap->FillAlpha((Tick & 0xF) * 16);
-  CursorBitmap->AlphaLuminanceBlit(BlitData);
+  AlphaBlit();
 }
 
 tilemap::iterator igraph::AddUser(const graphicid& GI)

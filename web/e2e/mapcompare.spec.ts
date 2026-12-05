@@ -11,8 +11,11 @@ test.use({
   }
 });
 
-async function Replay(page: Page, Query: string, Corpus = 'autoplay-2000'): Promise<void> {
-  const Recording = await readFile(new URL(`../../tools/corpora/${Corpus}.rec`, import.meta.url), 'utf8');
+async function RecordingFor(Corpus: string): Promise<string> {
+  return readFile(new URL(`../../tools/corpora/${Corpus}.rec`, import.meta.url), 'utf8');
+}
+
+async function Replay(page: Page, Query: string, Recording: string): Promise<void> {
   await page.route('**/ivan-page.js', async Route => {
     const Response = await Route.fetch();
     const Bundle = await Response.text();
@@ -34,12 +37,61 @@ async function ResultOf(page: Page, Info: TestInfo) {
   return Result;
 }
 
+async function Sweep(page: Page, Info: TestInfo, Corpus: string, Recording: string) {
+  const Started = performance.now();
+  const Finished = page.waitForEvent('console', {
+    predicate: Message => Message.text().startsWith('harness: replay of /compare.rec exhausted'),
+    timeout: 160_000
+  });
+  await Replay(page, 'headless&mapcompare=all', Recording);
+  await Finished;
+  const Result = await page.evaluate(() => globalThis.ivanMapCompare.stats());
+  const { frames, ...Summary } = Result;
+  const Report = { corpus: Corpus, seconds: (performance.now() - Started) / 1000, ...Summary };
+  console.log(JSON.stringify(Report));
+  await Info.attach('map-comparison.json', {
+    body: JSON.stringify({ ...Report, frames }, null, 2), contentType: 'application/json'
+  });
+  await expect(page.locator('#fault')).toBeHidden();
+  expect(Result.status).toBe('complete');
+  expect(Result.failure).toBeNull();
+  expect(Result.total.renders).toBeGreaterThan(0);
+  expect(Result.total).toMatchObject(Result.expected ?? { renders: -1 });
+  expect(Result.unsupported).toEqual({});
+  return Result;
+}
+
+for(const Corpus of ['noncombat', 'autoplay-200', 'autoplay-2000', 'pointer/map-and-menu']) {
+  test(`whole map sweep: ${Corpus}`, async ({ page }, Info) => {
+    test.setTimeout(180_000);
+    const { total, firstMismatch } = await Sweep(page, Info, Corpus, await RecordingFor(Corpus));
+    expect(firstMismatch).toBeNull();
+    expect(total.exactRenders).toBe(total.renders);
+    expect(total.matched).toBe(total.pixels);
+  });
+}
+
+test('lightning and particle geometry reach the offscreen map between renders', async ({ page }, Info) => {
+  const Wishes = (await RecordingFor('effects/beams')).trim().split('\n').slice(0, 59);
+  // Keep the two wand wishes; zap both at the player before any teleport or fireball.
+  const Zaps = Array.from('zA.zB.', (Key, Index) => `K ${58 + Index} 0 0 ${Key.charCodeAt(0)}`);
+  const { effects } = await Sweep(page, Info, 'effects: lightning and acid rain',
+                                 [...Wishes, ...Zaps, '# end keys=63', ''].join('\n'));
+  for(const Kind of ['lightning', 'particles']) {
+    expect(effects[Kind]?.draws).toBeGreaterThan(0);
+    expect(effects[Kind]?.pixels).toBeGreaterThan(0);
+    expect(effects[Kind]?.mismatches).toBe(0);
+  }
+});
+
 test('live SDL dungeon matches three consecutive offscreen WebGL2 renders', async ({ page }, Info) => {
   test.setTimeout(150_000);
-  await Replay(page, 'mapcompare=3814');
+  await Replay(page, 'mapcompare=3814', await RecordingFor('autoplay-2000'));
   const Result = await ResultOf(page, Info);
   await expect(page.locator('#canvas')).toBeVisible();
-  await Info.attach('SDL canvas', { body: await page.locator('#canvas').screenshot(), contentType: 'image/png' });
+  const Screenshot = Info.outputPath('sdl-canvas.png');
+  await page.locator('#canvas').screenshot({ path: Screenshot });
+  await Info.attach('SDL canvas', { path: Screenshot, contentType: 'image/png' });
   expect(Result).toMatchObject({ status: 'complete', crop: [480, 240, 112, 32], failure: null });
   expect(Result.frames).toHaveLength(3);
   for(const [I, Frame] of Result.frames.entries()) {
@@ -56,18 +108,18 @@ test('live SDL dungeon matches three consecutive offscreen WebGL2 renders', asyn
 });
 
 test('lighting control reports the first live pixel mismatch', async ({ page }, Info) => {
-  await Replay(page, 'headless&mapcompare=3814&mapcontrol=unlit');
+  await Replay(page, 'headless&mapcompare=3814&mapcontrol=unlit', await RecordingFor('autoplay-2000'));
   const Result = await ResultOf(page, Info);
   expect(Result).toMatchObject({ status: 'complete', mode: 'unlit', failure: null });
   expect(Result.frames[0]).toMatchObject({
     compared: 3584, undefinedPixels: 0, softwareHash: 'f2b83711',
-    firstMismatch: { x: 480, y: 240, software: 0x5225, shadow: 0x5a66 }
+    firstMismatch: { x: 480, y: 240, software: 0x5225, shadow: 0x5a66, command: { op: expect.any(String) } }
   });
   expect(Result.frames[0]?.mismatches).toBeGreaterThan(0);
 });
 
 test('discarding the previous map loses the carried pixels', async ({ page }, Info) => {
-  await Replay(page, 'headless&mapcompare=3814&mapcontrol=discard-map');
+  await Replay(page, 'headless&mapcompare=3814&mapcontrol=discard-map', await RecordingFor('autoplay-2000'));
   const Result = await ResultOf(page, Info);
   expect(Result).toMatchObject({ status: 'complete', mode: 'discard-map', failure: null });
   expect(Result.frames[0]).toMatchObject({ compared: 3584, mismatches: 0 });
@@ -87,7 +139,7 @@ test('no opt-in leaves the map bridge dormant during a dungeon draw', async ({ p
   });
   const Errors: string[] = [];
   page.on('pageerror', Error_ => Errors.push(Error_.message));
-  await Replay(page, 'draw-trace=/map-draws', 'noncombat');
+  await Replay(page, 'draw-trace=/map-draws', await RecordingFor('noncombat'));
   await expect.poll(() => page.evaluate(() => {
     try {
       return new TextDecoder().decode(globalThis.Module.FS?.readFile('/map-draws'));
