@@ -1933,21 +1933,30 @@ std::vector<v2> commandsystem::GetRouteGoOnCopy(){
 
 truth commandsystem::SpawnRoute(character* Char, v2 Pos)
 {
+  RouteGoOn.clear();
+  if(game::IsInWilderness() || !Char->GetLevel()->IsValidPos(Pos))
+    return false;
+
   std::set<v2> Illegal;
 
   node* Node = Char->GetLevel()->FindRoute(Char->GetPos(), Pos, Illegal, 0, Char);
-  if(Node){
-    RouteGoOn.clear();
-    while(Node->Last)
-    {
-      RouteGoOn.push_back(Node->Pos);
-      Node = Node->Last;
-    }
+  if(!Node || !Node->Last)
+    return false;
+
+  while(Node->Last)
+  {
+    RouteGoOn.push_back(Node->Pos);
+    Node = Node->Last;
   }
 
   go* Go = go::Spawn(Char);
   Go->SetRoute(RouteGoOn);
-  Go->SetDirectionFromRoute();
+  if(!Go->SetDirectionFromRoute())
+  {
+    delete Go;
+    RouteGoOn.clear();
+    return false;
+  }
   Go->SetIsWalkingInOpen(true); //prevents stopping on path crosses/forks
   LevelRouteGoOn=Char->GetLevel();
 
@@ -2010,6 +2019,8 @@ truth commandsystem::Go(character* Char)
           return false;
         }
       }
+      else if(v2RouteTarget.Is0())
+        return false;
 
       if(Char->GetPos()==v2RouteTarget){
         v2RouteTarget=v2(0,0);
