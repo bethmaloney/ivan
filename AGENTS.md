@@ -78,8 +78,19 @@ call and clones nothing.
 
 ## Testing
 
-There is no unit test suite for the game. The oracle is three committed recordings with golden
-traces, text logs and screenshots.
+The native C++ unit suite tests FeLib functions without opening an SDL window or starting the game.
+It uses vendored doctest, is off by default, and is not built for WASM. The native CI job runs it
+alongside the replay checks.
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWIZARD=ON -DPORTABLE_BUILD=ON \
+  -DIVAN_BUILD_UNIT_TESTS=ON
+cmake --build build --target ivan-unit -j$(nproc)
+(cd build && ctest --output-on-failure)
+```
+
+For whole game sessions, the oracle is three committed recordings with golden traces, text logs
+and screenshots. Build the native game (not just `ivan-unit`) before running the replay checks.
 
 ```bash
 tools/corpora/verify-corpora.sh          # 8 runs each: self-consistency + golden. ~17s
@@ -134,7 +145,7 @@ python3 tools/play/play.py auto 200
 ## Deploying
 
 **A push to `main` deploys.** `.github/workflows/deploy.yml` is five jobs, named after the five
-things that can be wrong: `corpora` (native build, replay the goldens), `modules` (`npm run check`,
+things that can be wrong: `corpora` (native build, CTest, replay the goldens), `modules` (`npm run check`,
 plus `npm run build` so a bundle that will not build is caught before the emsdk job), `package`
 (browser build with the pinned emsdk, then `dist.py`), `browser` (Playwright against `package`'s
 artifact, so it tests the bytes that are about to be uploaded) and `publish`. A pull request runs
