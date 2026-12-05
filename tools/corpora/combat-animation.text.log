@@ -834,7 +834,7 @@ T 261 db  704 330 UT lvl 1
 T 261 db  704 340 Day  1
 T 261 db  704 350 Time 12:05
 T 261 db  704 360 Turn 8
-T 261 buf 13 83 12:04 Kenny the puppy begins eating the corpse of a zombie.
+T 261 buf 13 83 12:04 Kenny the puppy fails to open the door.
 T 261 buf 13 73       (again).
 T 261 buf 13 63 12:04 Kenny the puppy bites the zombie in the groin! The zombie is slain
 T 261 buf 13 53 12:04 The zombie misses Kenny the puppy! The zombie misses Kenny the puppy!

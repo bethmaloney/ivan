@@ -16,7 +16,14 @@ entity* pool::FirstEntity = 0;
 entity* pool::LastEntity = 0;
 entity* pool::FirstDoomed = 0;
 entity* pool::LastDoomed = 0;
-entity* pool::CurrentEntity = 0;
+pool::iteration* pool::ActiveIteration = nullptr;
+std::uint64_t pool::BePass = 0;
+
+struct pool::iteration
+{
+  entity* Next;
+  ~iteration() { ActiveIteration = nullptr; }
+};
 
 /* Calls the Be() function of each self-changeable entity during each tick,
  * thus allowing acting characters, spoiling food etc.
@@ -24,14 +31,20 @@ entity* pool::CurrentEntity = 0;
 
 void pool::Be()
 {
-  CurrentEntity = FirstEntity;
+  iteration Iteration{FirstEntity};
+  ActiveIteration = &Iteration;
+  ++BePass;
 
-  while(CurrentEntity)
+  while(entity* Entity = Iteration.Next)
   {
-    CurrentEntity->Be();
+    // The callback may remove either itself or the pending successor.
+    Iteration.Next = Entity->Next;
 
-    if(CurrentEntity)
-      CurrentEntity = CurrentEntity->Next;
+    if(Entity->LastBePass != BePass)
+    {
+      Entity->LastBePass = BePass;
+      Entity->Be();
+    }
   }
 }
 
@@ -54,12 +67,15 @@ void pool::Add(entity* Entity)
   Entity->Last = LastEntity;
   Entity->Next = 0;
   LastEntity = (FirstEntity ? LastEntity->Next : FirstEntity) = Entity;
+
+  if(ActiveIteration && !ActiveIteration->Next)
+    ActiveIteration->Next = Entity;
 }
 
 void pool::Remove(entity* Entity)
 {
-  if(CurrentEntity == Entity)
-    CurrentEntity = Entity->Next;
+  if(ActiveIteration && ActiveIteration->Next == Entity)
+    ActiveIteration->Next = Entity->Next;
 
   (Entity->Last ? Entity->Last->Next : FirstEntity) = Entity->Next;
   (Entity->Next ? Entity->Next->Last : LastEntity) = Entity->Last;

@@ -84,46 +84,50 @@ test('lightning and particle geometry reach the offscreen map between renders', 
   }
 });
 
+const ControlRender = 3776;
+const ControlCrop = [224, 256, 32, 32];
+const ControlQuery = `mapcompare=${ControlRender}&mapcrop=${ControlCrop.join(',')}`;
+
 test('live SDL dungeon matches three consecutive offscreen WebGL2 renders', async ({ page }, Info) => {
   test.setTimeout(150_000);
-  await Replay(page, 'mapcompare=3814', await RecordingFor('autoplay-2000'));
+  await Replay(page, ControlQuery, await RecordingFor('autoplay-2000'));
   const Result = await ResultOf(page, Info);
   await expect(page.locator('#canvas')).toBeVisible();
   const Screenshot = Info.outputPath('sdl-canvas.png');
   await page.locator('#canvas').screenshot({ path: Screenshot });
   await Info.attach('SDL canvas', { path: Screenshot, contentType: 'image/png' });
-  expect(Result).toMatchObject({ status: 'complete', crop: [480, 240, 112, 32], failure: null });
+  expect(Result).toMatchObject({ status: 'complete', crop: ControlCrop, failure: null });
   expect(Result.frames).toHaveLength(3);
   for(const [I, Frame] of Result.frames.entries()) {
-    expect(Frame).toMatchObject({ render: 3814 + I, compared: 3584, undefinedPixels: 0, mismatches: 0,
+    expect(Frame).toMatchObject({ render: ControlRender + I, compared: 1024, undefinedPixels: 0, mismatches: 0,
                                   firstMismatch: null, priorityRejectedPixels: 0 });
     expect(Frame.priorityAdmittedPixels).toBeGreaterThan(0);
     expect(Frame.shadowHash).toBe(Frame.softwareHash);
   }
-  expect(Result.frames[0]).toMatchObject({ commands: 178, flushes: 2, aliasCuts: 1, sourceVersions: 160,
-                                          softwareHash: 'f2b83711' });
-  expect(Result.frames[1]?.retained).toBe(768);
+  expect(Result.frames[0]).toMatchObject({ commands: 149, flushes: 2, aliasCuts: 1, sourceVersions: 131,
+                                          softwareHash: '3d02c4c1' });
+  expect(Result.frames[1]?.retained).toBe(512);
   expect(Result.frames[1]?.retainedNonzero).toBeGreaterThan(0);
   expect(Result.frames[2]?.softwareHash).not.toBe(Result.frames[0]?.softwareHash);
 });
 
 test('lighting control reports the first live pixel mismatch', async ({ page }, Info) => {
-  await Replay(page, 'headless&mapcompare=3814&mapcontrol=unlit', await RecordingFor('autoplay-2000'));
+  await Replay(page, `headless&${ControlQuery}&mapcontrol=unlit`, await RecordingFor('autoplay-2000'));
   const Result = await ResultOf(page, Info);
   expect(Result).toMatchObject({ status: 'complete', mode: 'unlit', failure: null });
   expect(Result.frames[0]).toMatchObject({
-    compared: 3584, undefinedPixels: 0, softwareHash: 'f2b83711',
-    firstMismatch: { x: 480, y: 240, software: 0x5225, shadow: 0x5a66, command: { op: expect.any(String) } }
+    compared: 1024, undefinedPixels: 0, softwareHash: '3d02c4c1',
+    firstMismatch: { x: 224, y: 256, software: 0x51e0, shadow: 0x5a66, command: { op: expect.any(String) } }
   });
   expect(Result.frames[0]?.mismatches).toBeGreaterThan(0);
 });
 
 test('discarding the previous map loses the carried pixels', async ({ page }, Info) => {
-  await Replay(page, 'headless&mapcompare=3814&mapcontrol=discard-map', await RecordingFor('autoplay-2000'));
+  await Replay(page, `headless&${ControlQuery}&mapcontrol=discard-map`, await RecordingFor('autoplay-2000'));
   const Result = await ResultOf(page, Info);
   expect(Result).toMatchObject({ status: 'complete', mode: 'discard-map', failure: null });
-  expect(Result.frames[0]).toMatchObject({ compared: 3584, mismatches: 0 });
-  expect(Result.frames[1]).toMatchObject({ compared: 2816, undefinedPixels: 768, retained: 0 });
+  expect(Result.frames[0]).toMatchObject({ compared: 1024, mismatches: 0 });
+  expect(Result.frames[1]).toMatchObject({ compared: 512, undefinedPixels: 512, retained: 0 });
 });
 
 test('no opt-in leaves the map bridge dormant during a dungeon draw', async ({ page }) => {

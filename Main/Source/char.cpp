@@ -2761,7 +2761,6 @@ truth character::DodgesFlyingItem(item* Item, double ToHitValue)
   return !Item->EffectIsGood() && RAND() % int(100 + ToHitValue / DodgeValue * 100) < 100;
 }
 
-character* AutoPlayLastChar=NULL;
 const int iMaxWanderTurns=20;
 const int iMinWanderTurns=3;
 
@@ -3583,9 +3582,10 @@ truth character::AutoPlayAICommand(int& rKey)
   DBGLN;if(AutoPlayAIChkInconsistency())return true;
   DBGSV2(GetPos());
 
-  if(AutoPlayLastChar!=this){
+  static ulong LastCharID = 0;
+  if(LastCharID != GetID()){
     AutoPlayAIReset(true);
-    AutoPlayLastChar=this;
+    LastCharID = GetID();
   }
 
   DBGLN;if(AutoPlayAIChkInconsistency())return true;

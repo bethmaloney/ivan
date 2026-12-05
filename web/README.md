@@ -217,8 +217,8 @@ uploading the SDL texture; it still draws the same software reference bitmap. Th
 zaps two wands to exercise lightning and particles between map windows. A separate test runs the
 visible SDL canvas and attaches a screenshot.
 
-`?mapcompare=3814` still selects three consecutive renders of the Underwater Tunnel control crop
-at `(480,240)`; `&mapcrop=x,y,width,height` changes that rectangle. `mapcontrol=unlit` and
+On `autoplay-2000`, `?mapcompare=3776&mapcrop=224,256,32,32` selects three consecutive renders
+of the Underwater Tunnel control crop. `mapcontrol=unlit` and
 `mapcontrol=discard-map` deliberately break lighting and persistence, and the priority fixture
 deliberately removes two-nibble rejection. See [port log §10.8](../docs/port-log.md#108-the-live-offscreen-map-comparison)
 for the seam and [the switch plan](../docs/webgl-map-switch.md) for what remains.

@@ -25,7 +25,9 @@ It wishes for an iron battle axe in wizard mode, strikes a summoned zombie
 from the south, then unequips and throws the axe west. Its sibling `.conf`
 enables `HitIndicator` and `RotateTimesPerSquare`; without it the recordings do
 not exercise those effects. `run-corpus.sh` reads the sibling config before
-applying any `IVAN_CONF` overrides. See docs/port-log.md §10.9.
+applying any `IVAN_CONF` overrides. `verify-corpora.sh` also runs all four on/off
+combinations and requires identical game and state traces but distinct frame
+traces. See docs/port-log.md §10.9 and §10.11.
 
 `pointer/map-and-menu.rec` was captured by the keyed-safe Playwright test
 in `web/e2e/pointer.spec.ts`. At seed 999, a map click moves the player from
@@ -72,8 +74,8 @@ two intro screens. Each is a prefix of the next.
 | | keys | lands on | exercises |
 |---|---|---|---|
 | `noncombat.rec` | 7 | UT lvl 1, turn 3, HP 37/37 | world gen, character creation, level gen, descent |
-| `autoplay-200.rec` | 210 | UT lvl 1, turn 192, HP 35/35 | the above plus combat, item use, equipment, hunger, death |
-| `autoplay-2000.rec` | 2010 | UT lvl 2, turn 1703, HP 28/36 | the above plus a **second dungeon level** — level 2 generation, both directions of the stairs, and the turn-boundary autosaves |
+| `autoplay-200.rec` | 210 | UT lvl 1, turn 200, HP 34/36 | the above plus combat, item use, equipment, hunger, death |
+| `autoplay-2000.rec` | 2010 | UT lvl 2, turn 1664, HP 21/23 | the above plus a **second dungeon level** — level 2 generation, both directions of the stairs, and the turn-boundary autosaves |
 
 `left up >` is **specific to seed 999**: the start tile is New Attnam itself, and
 the cave mouth is one north of the tile west of it. Another seed generates another
