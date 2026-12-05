@@ -511,6 +511,7 @@ void harness::ParseArgs(int argc, char** argv)
       cchar* Value = NextArg(argc, argv, c);
 
       if(festring(Value) == "random")
+        // Explicit opt-out of replaying the same presentation seed (§10.9).
         VisualSeed = ulong(time(0)) ^ (ulong(clock()) << 16);
       else
       {

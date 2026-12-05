@@ -165,7 +165,7 @@ void item::Fly(character* Thrower, int Direction, int Force, bool bTryStartThrow
                      * sqrt(2.5e-8 * Thrower->GetAttribute(PERCEPTION)) / Range;
 
     if(bTryStartThrownRotation && ivanconfig::GetRotateTimesPerSquare()>0)
-      iRotateFlyingThrownStep = (clock()%2)==0 ? 1 : -1; //init rotation
+      iRotateFlyingThrownStep = VRAND()%2==0 ? 1 : -1;
 
     if(!Thrower->IsPlayer() && iRotateTimes>1)
       iRotateTimes=1; //disable "dramatic" rotations from NPCs but still keep minimum if enabled

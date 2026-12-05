@@ -13,6 +13,7 @@
 #ifndef __HITEFFECT_H_
 #define __HITEFFECT_H_
 
+#include <cstdint>
 #include <vector>
 
 #include "entity.h"
@@ -97,7 +98,7 @@ class hiteffect : public entity
   v2 v2HitToSqrPos;
   v2 v2HitFromToSqrDiff;
   bool bWhoIsHitDied;
-  long lStartTime;
+  std::uint64_t StartTime;
 
   int iState;
   void SetIntegrityState(int i);

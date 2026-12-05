@@ -13,7 +13,6 @@
 #ifndef MAIN_INCLUDE_CRAFT_H_
 #define MAIN_INCLUDE_CRAFT_H_
 
-#include <ctime>
 #include <vector>
 
 static constexpr int ingredient_slot_main = 0;
@@ -56,7 +55,7 @@ struct v2;
 
 class recipecore {
   private:
-    clock_t initKey;
+    unsigned initKey;
 
     humanoid* h;
 

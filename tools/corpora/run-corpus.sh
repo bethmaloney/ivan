@@ -5,7 +5,8 @@
 # changing them changes the process's allocation history, which used to change
 # the run with it; that sensitivity is closed, but a golden trace is only a
 # golden trace if the command line that produced it is fixed. Change the options
-# and you must regenerate every golden file.
+# and you must regenerate every golden file. An optional sibling .conf file
+# pins display options for just that recording.
 #
 # --headless is one of those pinned options and is what makes this script work
 # on both targets: it drops the window, the renderer and the audio device while
@@ -19,10 +20,8 @@
 #                   ending in .js is run under node, which is how the same
 #                   script replays the Emscripten build.
 #        IVAN_DATA  directory holding Graphics/ Script/ Music/ Sound/ (default .)
-#        IVAN_CONF  newline-separated `Name = value;` lines to plant as the run's
-#                   config file. Empty by default, which writes no file at all, so
-#                   every option keeps its compiled-in default and an unset run is
-#                   byte-for-byte what it was before this knob existed.
+#        IVAN_CONF  newline-separated `Name = value;` lines overriding the corpus
+#                   config. With neither source set, no config file is written.
 #        IVAN_ARGS  extra arguments appended to the pinned command line. Empty by
 #                   default. This is how fuzz-visual.sh varies --visual-seed; it is
 #                   not a general escape hatch, and anything set here that moves the
@@ -78,8 +77,14 @@ done
 # nothing reassigns them afterwards. It is ivan.conf, not ivan.cfg -- the .cfg name is
 # inside #ifdef WIN32 (iconf.cpp:1315) and no target here takes that branch -- and it
 # goes in the run directory, which is GetUserDataDir() under PORTABLE_BUILD.
-if [ -n "${IVAN_CONF:-}" ]; then
-  printf '%s\n' "$IVAN_CONF" > "$OUTDIR/ivan.conf"
+CONF=${CORPUS%.rec}.conf
+if [ -f "$CONF" ] || [ -n "${IVAN_CONF:-}" ]; then
+  {
+    if [ -f "$CONF" ]; then
+      cat "$CONF"
+    fi
+    printf '\n%s\n' "${IVAN_CONF:-}"
+  } > "$OUTDIR/ivan.conf"
 fi
 
 # The two SDL_*DRIVER variables are redundant now that --headless never asks SDL

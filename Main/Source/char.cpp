@@ -2963,8 +2963,8 @@ truth character::AutoPlayAIDropThings()
   }
 
   if(!bDropSomething && GetBurdenState() == STRESSED){
-    /* Every randomised decision in the AutoPlayAI* family drew from clock(),
-       which is process CPU time. That is a fourth RNG stream: SetSeed does not
+    /* Every randomised decision in the AutoPlayAI* family drew from process
+       CPU time. That is a fourth RNG stream: SetSeed does not
        reach it, so replaying one recording twice gave the AI different
        decisions and the run diverged in real game state as soon as it was
        making any. These all draw from the pinned MT now. */
@@ -3151,7 +3151,6 @@ truth character::AutoPlayAIEquipAndPickup(bool bPlayerHasLantern)
         }
 
         vit[c]->MoveTo(GetStack()); DBG2("pickup",vit[c]->GetNameSingular().CStr());
-//          if(GetBurdenState()==OVER_LOADED)ThrowItem(clock()%8,ItemVector[c]);
 //          return true;
         if(!bHoarder)
           return true;

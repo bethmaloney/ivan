@@ -3,6 +3,35 @@
 
 #include "femath.h"
 #include "festring.h"
+#include "whandler.h"
+
+TEST_CASE("replay animation time advances only when the draw tick advances")
+{
+  const auto WasReplaying = harness::IsReplaying();
+  harness::Replaying = true;
+
+  const auto Start = globalwindowhandler::GetAnimationTime();
+  CHECK(globalwindowhandler::GetAnimationTime() == Start);
+  globalwindowhandler::UpdateTick();
+  CHECK(globalwindowhandler::GetAnimationTime() == Start + 40);
+  CHECK(globalwindowhandler::GetAnimationTime() == Start + 40);
+  globalwindowhandler::UpdateTick();
+  CHECK(globalwindowhandler::GetAnimationTime() == Start + 80);
+
+  harness::Replaying = WasReplaying;
+  globalwindowhandler::UpdateTick();
+}
+
+TEST_CASE("live animation time advances without a draw")
+{
+  const auto Tick = globalwindowhandler::GetTick();
+  const auto Before = SDL_GetTicks64();
+  SDL_Delay(10);
+  const auto Now = globalwindowhandler::GetAnimationTime();
+  CHECK(Now > Before);
+  CHECK(Now <= SDL_GetTicks64());
+  CHECK(globalwindowhandler::GetTick() == Tick);
+}
 
 TEST_CASE("femath::Clip preserves alignment and rejects non-overlap")
 {

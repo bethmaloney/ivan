@@ -67,7 +67,7 @@ bool hiteffect::WhoHitsExists() const
 }
 
 hiteffect::hiteffect(hiteffectSetup s)
-: entity(HAS_BE), Next(NULL), iDrawCount(0), iCleanCount(0), iState(0), bBlitdataWasSet(false), lStartTime(clock())
+: entity(HAS_BE), Next(NULL), iDrawCount(0), iCleanCount(0), iState(0), bBlitdataWasSet(false), StartTime(globalwindowhandler::GetAnimationTime())
 {
   chkCleanupAlready();
 
@@ -246,10 +246,10 @@ hiteffect::hiteffect(hiteffectSetup s)
   if(bAllowDirRotate){
     int iDir = setup.GivenDir;
 
-    if(iDir==1)iDir = clock()%2==0 ? 0 : 2;
-    if(iDir==3)iDir = clock()%2==0 ? 0 : 5;
-    if(iDir==4)iDir = clock()%2==0 ? 2 : 7;
-    if(iDir==6)iDir = clock()%2==0 ? 5 : 7;
+    if(iDir==1)iDir = VRAND()%2==0 ? 0 : 2;
+    if(iDir==3)iDir = VRAND()%2==0 ? 0 : 5;
+    if(iDir==4)iDir = VRAND()%2==0 ? 2 : 7;
+    if(iDir==6)iDir = VRAND()%2==0 ? 5 : 7;
 
     switch(iDir){
       case 0: iDegrees=270; break;
@@ -415,8 +415,7 @@ truth hiteffect::DrawStep()
     }
   }
 
-  static long lTimeoutDelay = CLOCKS_PER_SEC*3.0; //prevent effects older than 3 seconds from continue playing, the glitch is most visible during wizard autoplay mode
-  if( clock() > (lStartTime+lTimeoutDelay) ){
+  if(globalwindowhandler::GetAnimationTime() - StartTime >= 3000){
     End();
     bDraw=false;
   }

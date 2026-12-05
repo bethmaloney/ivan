@@ -395,12 +395,14 @@ truth globalwindowhandler::HasKeysOnBuffer(){
 }
 
 void ShowFPS(){ //TODO still flickers sometimes cuz of silhouette?
-  static long lTimePrevious=clock();
+  if(harness::IsReplaying())
+    return;
+
   static bool bShowFPS = [](){const char* c=std::getenv("IVAN_SHOWFPS");return c!=NULL && strcmp(c,"true")==0;}();
   if(bShowFPS){
-//    if(clock()%(CLOCKS_PER_SEC*3)<CLOCKS_PER_SEC){
-    long lTime=clock();
-    if(clock()-lTimePrevious > CLOCKS_PER_SEC*1){
+    static Uint64 LastTime = globalwindowhandler::GetAnimationTime();
+    const auto Now = globalwindowhandler::GetAnimationTime();
+    if(Now - LastTime >= 1000){
       static int iMargin=2;
       static v2 v2Margin(iMargin,iMargin);
       static char c[100];
@@ -412,7 +414,7 @@ void ShowFPS(){ //TODO still flickers sometimes cuz of silhouette?
 
       DOUBLE_BUFFER->Fill(v2Pos,v2Size,BLACK);
       FONT->Printf(DOUBLE_BUFFER,v2Pos+v2Margin,WHITE,"%s",c);
-      lTimePrevious=lTime;
+      LastTime = Now;
     }
   }
 }
