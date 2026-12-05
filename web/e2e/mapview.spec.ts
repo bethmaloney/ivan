@@ -12,7 +12,7 @@ test.use({
 });
 
 async function Stats(page: Page) {
-  return page.evaluate(() => globalThis.ivanMapView?.stats());
+  return page.evaluate(() => globalThis.ivanMapView.stats());
 }
 
 async function Player(page: Page): Promise<[number, number] | undefined> {
@@ -33,9 +33,15 @@ async function Visible(page: Page) {
 }
 
 test('SDL starts by default and the live setting persists across reload', async ({ page }) => {
+  const Downloaded: string[] = [];
+  page.on('request', Request => {
+    if(Request.url().endsWith('/ivan-map-view.mjs'))
+      Downloaded.push(Request.url());
+  });
   await Boot(page, Query);
   await EnterDungeon(page);
-  expect(await Stats(page)).toBeUndefined();
+  expect(await Stats(page)).toMatchObject({ enabled: false, visible: false, renders: 0, presents: 0 });
+  expect(Downloaded).toHaveLength(0);
   await expect(page.locator('#map-canvas')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'WebGL' }).click();
@@ -58,7 +64,7 @@ test('a refused map context leaves the current SDL frame and input working', asy
   });
   await Boot(page, Query + '&webgl=on');
   await EnterDungeon(page);
-  await expect.poll(async () => (await Stats(page))?.failure).toContain('WebGL2 unavailable');
+  await expect.poll(async () => (await Stats(page)).failure).toContain('WebGL2 unavailable');
   await expect(page.locator('#map-canvas')).toHaveCount(0);
   await Press(page, ['ArrowRight']);
   await expect.poll(() => Player(page)).toEqual([8, 13]);
@@ -84,7 +90,7 @@ test('the visible path does not read back, and context loss reveals SDL without 
   await page.locator('#map-canvas').evaluate((Node: HTMLCanvasElement) => {
     Node.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext();
   });
-  await expect.poll(async () => (await Stats(page))?.failure).toContain('context lost');
+  await expect.poll(async () => (await Stats(page)).failure).toContain('context lost');
   await expect(page.locator('#map-canvas')).toHaveCount(0);
   await Press(page, ['ArrowLeft']);
   await expect.poll(() => Player(page)).toEqual([7, 13]);
@@ -105,7 +111,7 @@ test('an invalid map command drops only WebGL', async ({ page }) => {
     const Draw = Stream.draw;
     Stream.draw = (_Op, ...Args) => Draw('invalid-test-command', ...Args);
   });
-  await expect.poll(async () => (await Stats(page))?.failure).toContain('invalid-test-command');
+  await expect.poll(async () => (await Stats(page)).failure).toContain('invalid-test-command');
   await expect(page.locator('#map-canvas')).toHaveCount(0);
   await Press(page, ['ArrowRight']);
   await expect.poll(() => Player(page)).toEqual([8, 13]);

@@ -9,7 +9,7 @@
  * globalThis, which is where both an EM_JS body and a page.evaluate() look.
  */
 
-declare var ivanMapView: import('../mapcompare/start.ts').ViewBridge | undefined;
+declare var ivanMapView: import('../mapcompare/start.ts').ViewBridge;
 declare var ivanMapCompare: ReturnType<typeof import('../mapcompare/compare.ts').Install> |
   (ReturnType<typeof import('../mapcompare/view.ts').Install>['stream'] &
     Pick<ReturnType<typeof import('../mapcompare/compare.ts').Install>, 'stats'>);

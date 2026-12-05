@@ -95,6 +95,7 @@ if(Input.Install())
 
 globalThis.ivanMessageLog = MessageLog.Install();
 const Probe = globalThis.ivanMapCompare = MapCompare.Install();
+globalThis.ivanMapView = MapView.Idle;
 MapView.Start(View => {
   globalThis.ivanMapView = View;
   globalThis.ivanMapCompare = { ...View.stream, stats: Probe.stats };

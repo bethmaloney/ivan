@@ -6,6 +6,14 @@ import type { Install as InstallView } from './view.ts';
 type View = ReturnType<typeof InstallView>;
 export type ViewBridge = Omit<View, 'stream'>;
 
+export const Idle: ViewBridge = {
+  tracking: () => false,
+  profile: () => false,
+  present: () => {},
+  stats: () => ({ enabled: false, visible: false, failure: null, driver: null, renders: 0, presents: 0,
+                  crop: null, frames: [] })
+};
+
 function LoadMap(): Promise<typeof import('./view.ts')> {
   const Path = './ivan-map-view.mjs';
   return import(Path);
