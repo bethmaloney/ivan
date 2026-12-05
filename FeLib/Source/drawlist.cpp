@@ -71,10 +71,8 @@ namespace
   enum { SOURCE = 1, SRC = 2, DEST = 4, BORDER = 8, LUMINANCE = 16, MASK = 32,
          CUSTOM = 64, BLIT = SOURCE|SRC|DEST|BORDER };
 
-  /* The fields each op reads, and no others: CustomData is the caller's draw
-     flags on a blit and no blitter looks at it, and a field nothing reads is
-     one nothing has to have initialised (§6.6). LUMINANCE on the two Normal
-     blits is Flags, which shares its storage. Indexed by drawlist::op. */
+  /* The fields each op reads and no others (§10.7), indexed by drawlist::op.
+     LUMINANCE on the two Normal blits is Flags, which shares its storage. */
 
   const struct { cchar* Name; int Fields; } Op[drawlist::OP_COUNT] =
   {
@@ -95,10 +93,8 @@ namespace
     { "fillpri", CUSTOM }
   };
 
-  /* A source nothing names is its content: fluid and web pictures are
-     generated per entity and have no smaller identity (§10.3). Read at flush
-     time, which is sound because the alias barrier flushes before any write
-     to a bitmap a pending command still names. */
+  /* A source nothing names is its content (§10.7). Reading it at flush time is
+     sound because the alias barrier flushes before a pending source is written. */
 
   int NamePixels(const bitmap* Source, char* Buffer, int Size)
   {

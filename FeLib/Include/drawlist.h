@@ -132,18 +132,13 @@ namespace drawlist
 
   extern const bitmap* (*Stabilise)(const bitmap*);
 
-  /* The list as an oracle (§10.7). Flush() writes each command as one line of
-     text holding only the fields its op reads, and the digest is a hash of
-     those lines, so --draw-list's dump and --draw-trace's digest cannot
-     disagree about what a command is. Off unless Digesting, which only the
-     harness sets, and tested once per flush rather than once per command. */
+  /* The list as an oracle (§10.7): Flush() hashes each command as a line of
+     text. Tested once per flush, not per command, and only the harness sets it. */
 
   extern truth Digesting;
 
-  /* What Main knows and FeLib cannot. Name writes a source's identity -- its
-     graphicid, not its address -- and returns the length, or 0 for a bitmap
-     nothing names, which is then identified by its pixels. Locate turns a
-     target pixel into a map square for the dump alone; it is never hashed. */
+  /* Registered by Main. Name writes a source's identity and returns its length,
+     or 0 for a bitmap nothing names; Locate's square is dumped, never hashed. */
 
   extern int (*Name)(const bitmap*, char*, int);
   extern truth (*Locate)(v2, v2&);

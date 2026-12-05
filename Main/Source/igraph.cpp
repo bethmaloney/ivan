@@ -63,10 +63,8 @@ col16 igraph::CursorColor[CURSOR_TYPES] = { MakeRGB16(40, 40, 40),
 bitmap* igraph::BackGround;
 int igraph::CurrentColorType = -1;
 
-/* What the draw-list digest names a source by (drawlist.h, §10.7): the
-   graphicid that minted a tile, field by field in the order the save writes
-   it, or a whole-sheet graphic's index. Anything else returns 0 and is
-   identified by its pixels. */
+/* What the draw-list digest names a source by (§10.7): a tile's graphicid,
+   field by field, or a whole-sheet graphic's index. Anything else returns 0. */
 
 static int NameDrawSource(const bitmap* Source, char* Buffer, int Size)
 {

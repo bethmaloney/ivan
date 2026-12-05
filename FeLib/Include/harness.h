@@ -107,14 +107,8 @@ namespace harness
   void TraceGameStep();
   void TraceFrame();
 
-  /*
-   * A third trace, because it dies at neither time (docs/port-log.md §10.7).
-   * The draw list is presentation, so it is not the game trace's; but it is
-   * what the page will consume, so it outlives the frame trace that is
-   * replaced when the renderer moves. TraceRender is called by drawlist's
-   * Close() with one capture window's digest, and ListDraw with each command
-   * as text when --draw-list wants the list itself rather than its hash.
-   */
+  /* A third trace, the draw list's: presentation, but it outlives the frame
+     trace (docs/port-log.md §10.7). Both are called by drawlist.cpp only. */
 
   extern truth ListingDraws;
 

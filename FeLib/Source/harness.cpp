@@ -543,6 +543,8 @@ void harness::ParseArgs(int argc, char** argv)
     RejectSameFile("--shot sidecar", Sidecar.c_str(), "--frame-trace",
                    FrameTraceName);
     RejectSameFile("--shot sidecar", Sidecar.c_str(), "--text", TextName);
+    RejectSameFile("--shot sidecar", Sidecar.c_str(), "--draw-trace", DrawTraceName);
+    RejectSameFile("--shot sidecar", Sidecar.c_str(), "--draw-list", DrawListName);
   }
 
   atexit(Shutdown);
@@ -1346,12 +1348,8 @@ void harness::TraceFrame()
   FrameTraceFile.flush();
 }
 
-/* One record per map render whose list differs from the render before it, the
-   rule the other two traces follow. "render" counts capture windows from the
-   first, so a gap is that many repeats. No frame number, for the reason the
-   game trace has none: FrameIndex belongs to the trace this one outlives.
-   "rng" is what a record is cross-referenced by, as a recording's K lines
-   are. */
+/* No frame number, for the game trace's reason: FrameIndex belongs to a trace
+   this one outlives. "rng" is the cross-reference instead (§10.7). */
 
 void harness::TraceRender(ulong Render, ulong Commands, ulong Cuts, hash64 Hash)
 {
