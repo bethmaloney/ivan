@@ -45,6 +45,10 @@ export const Bridges: Record<string, Bridge> = {
   ivanMessageLog: {
     source: 'Main/Source/message.cpp',
     methods: ['show', 'hide']
+  },
+  ivanPlayerHUD: {
+    source: 'Main/Source/playerhud.cpp',
+    methods: ['show', 'hide']
   }
 };
 

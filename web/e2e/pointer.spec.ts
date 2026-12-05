@@ -39,6 +39,17 @@ async function LogIsPointerTransparent(page: Page): Promise<void> {
     { x: Box.x + Box.width / 2, y: Box.y + Box.height / 2 })).toBe('canvas');
 }
 
+async function ChooseEquipment(page: Page): Promise<void> {
+  const [x, y] = await Pixel(page, 707, 65);
+  expect(await page.evaluate(Pos => document.elementFromPoint(Pos.x, Pos.y)?.id, { x, y })).toBe('canvas');
+  await Move(page, 707, 65);
+  await page.mouse.click(x, y);
+  await expect(page.locator('#player-stats')).toBeHidden();
+  await expect.poll(() => Drew(page, 'Choose right hand wielded:')).toBe(true);
+  await Press(page, ['Escape']);
+  await expect(page.locator('#player-stats')).toBeVisible();
+}
+
 async function CommandPage(page: Page): Promise<string | undefined> {
   return page.evaluate(() =>
     [...new TextDecoder().decode(globalThis.Module.FS?.readFile('/draw.log')).matchAll(/Page ([12])\/2/g)]
@@ -99,6 +110,7 @@ for(const DPR of [1, 2]) {
       await Move(page, 152, 296);
       await page.mouse.click(...await Pixel(page, 152, 296));
       await expect.poll(() => Player(page)).toEqual([8, 13]);
+      await ChooseEquipment(page);
 
       await page.locator('#full').click();
       await expect.poll(() => page.evaluate(() => document.fullscreenElement?.id)).toBe('frame');
@@ -109,6 +121,7 @@ for(const DPR of [1, 2]) {
       await Move(page, 136, 296);
       await page.mouse.click(...await Pixel(page, 136, 296));
       await expect.poll(() => Player(page)).toEqual([7, 13]);
+      await ChooseEquipment(page);
 
       await page.keyboard.press('Alt+Enter');
       await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();

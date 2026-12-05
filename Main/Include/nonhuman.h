@@ -52,7 +52,7 @@ CHARACTER(nonhumanoid, character)
   virtual int GetAttribute(int, truth = true) const;
   virtual truth EditAttribute(int, int);
   virtual void EditExperience(int, double, double);
-  virtual int DrawStats(truth) const;
+  virtual int DrawStats(playerhud*) const;
   virtual void Bite(character*, v2, int, truth = false);
   virtual int GetCarryingStrength() const;
   virtual void CalculateBattleInfo();

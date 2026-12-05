@@ -188,6 +188,12 @@ interface IvanMessageLog {
   hide(): void;
 }
 
+interface IvanPlayerHUD {
+  show(Json: string, PanelWidth: number, X: number, Y: number, Width: number,
+    Height: number, ScreenWidth: number, ScreenHeight: number): void;
+  hide(): void;
+}
+
 /* The Emscripten module object, as the page's own half of it sees it.
  *
  * Narrow on purpose: @types/emscripten describes a complete EmscriptenModule,
@@ -243,3 +249,4 @@ declare var ivanSaves: IvanSaves;
 declare var ivanHarness: IvanHarness;
 declare var ivanInput: IvanInput;
 declare var ivanMessageLog: IvanMessageLog | undefined;
+declare var ivanPlayerHUD: IvanPlayerHUD | undefined;

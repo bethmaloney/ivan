@@ -198,20 +198,23 @@ button:hover {
   outline: none;
 }
 
-.message-log {
+.message-log, .player-stats, .player-name {
   position: absolute;
+  container-type: size;
+  pointer-events: none;
+  user-select: none;
+}
+
+.message-log {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  container-type: size;
   overflow: hidden;
-  pointer-events: none;
-  user-select: none;
   background: #000;
   box-shadow: inset 0 0 0 1px #383838;
 }
 
-.message-log[hidden] { display: none; }
+.message-log[hidden], .player-stats[hidden], .player-name[hidden] { display: none; }
 
 .message-row {
   --log-x: calc(100cqw / var(--log-width));
@@ -226,6 +229,48 @@ button:hover {
 .message-row:last-child { margin-bottom: calc(7 * var(--log-y)); }
 .message-row > span { display: block; width: max-content; transform-origin: left; }
 .message-clock { font-family: 'IBM Plex Mono', monospace; }
+
+.player-stats {
+  top: 0;
+  right: 0;
+  height: 100%;
+  overflow: hidden;
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px #000;
+}
+
+.player-stats > div {
+  --hud-x: calc(100cqw / var(--hud-width));
+  --hud-y: calc(100cqh / var(--hud-height));
+  --hud-top: calc(10 * var(--hud-first) * var(--hud-y));
+  --hud-step: min(max(calc(10 * var(--hud-y)), 8px), calc((100cqh - var(--hud-top)) / var(--hud-rows)));
+  position: absolute;
+  inset-inline: 0;
+  top: calc(var(--hud-top) + var(--hud-row) * var(--hud-step));
+  height: var(--hud-step);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: min(max(calc(11 * var(--hud-x)), 8px), calc(1.15 * var(--hud-step)));
+  line-height: var(--hud-step);
+}
+
+.player-stats > div > span { display: block; width: max-content; transform-origin: left; }
+.hud-base { color: #949694; }
+
+.player-name {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+  color: #fff;
+  text-shadow: 0 1px #000;
+  white-space: nowrap;
+}
+
+.player-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 600 max(9px, calc(14 * 100cqh / var(--name-height))) / 1 'Spectral', Georgia, serif;
+}
 
 /* ---- loading ----------------------------------------------------------- */
 
@@ -366,6 +411,8 @@ button:hover {
   <div class="frame" id="frame">
     <canvas class="screen" id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
     <div class="message-log" id="message-log" role="log" aria-label="Game messages" aria-live="off" hidden></div>
+    <div class="player-stats" id="player-stats" role="region" aria-label="Player stats" hidden></div>
+    <div class="player-name" id="player-name" hidden><span></span></div>
 
     <div class="veil" id="veil">
       <p class="status" id="status">Loading</p>

@@ -223,6 +223,14 @@ of the Underwater Tunnel control crop. `mapcontrol=unlit` and
 deliberately removes two-nibble rejection. See [port log §10.8](../docs/port-log.md#108-the-live-offscreen-map-comparison)
 for the seam and [the switch plan](../docs/webgl-map-switch.md) for what remains.
 
+## Player HUD text — `src/ui/player-hud.ts`
+
+WASM pushes the player-name strip and stat rows at presentation, using the same legacy-cover
+generation as the message log. It owns the labels, values, tones and first-row offsets. The page
+uses Spectral for the name and Plex Mono for tabular stats and sizes both off the logical canvas
+rectangle. Both layers are pointer-transparent; equipment hitboxes, the silhouette and other
+graphics are still on the canvas. `?hud=off` selects the bitmap text for comparison.
+
 ## Sound effects — `src/audio/sfx.ts`
 
 The wasm module decides *what* to play, this decides *how*. Everything up to and

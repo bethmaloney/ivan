@@ -69,6 +69,8 @@ namespace harness
 
   truth IsTracingMessages();
   void TraceMessages(cchar*);
+  truth IsTracingHUD();
+  void TraceHUD(cchar*);
 
   /*
    * --headless: run with no display and no audio device. Every SDL call that

@@ -59,7 +59,7 @@ on seam 1. The browser build has never been compared against a golden and is not
 
 | Crossed into `web/` | Still C++ |
 |---|---|
-| sound effects (§9.7), music (§9.8), the harness (§9.6), saves (§9.10), keyboard and pointer (§11), passive message log | visible map graphics (§10), stats panel, prompts, menus and message history |
+| sound effects (§9.7), music (§9.8), the harness (§9.6), saves (§9.10), keyboard and pointer (§11), passive message log, stats and player-name text | visible map graphics (§10), panel graphics, prompts, menus and message history |
 
 `audio/` retains the playlist bridge to the page, not the native MIDI engine. `tools/web/` holds
 `shell.html`, the build tooling (`dist.py`, `serve.py`) and the landing page; **there is no
@@ -415,6 +415,8 @@ longer corpora were generated.
 --message-trace [file]
                       Write changes to the passive game log: ordered rows, selected
                       anchor, and visibility, independent of fonts and pixels.
+--hud-trace [file]    Write changes to visible stats and the player-name strip:
+                      logical rows, labels, values, and RGB565 tones.
 --seed     [number]   Pin the RNG seed. Continuing a saved game ignores this
                       (the seed is stored in the save).
 --visual-seed [n|random]
@@ -562,6 +564,14 @@ the selected anchor and rows in reading order, with timestamp/turn separated fro
 RGB565 age tone. It records changes, not frames or coordinates. Both `verify-corpora.sh` and
 `compare-targets.sh` replay `tools/corpora/messages/log.rec` with `ShowTurn` enabled to cover
 wrapped text, repeated messages, scrolling, fades and legacy screens.
+
+`--hud-trace` uses the same v1 operations for `player-hud`. Its snapshots carry the player-name
+strip verbatim (empty in the wilderness) and each row's logical index, label, RGB565 tone and
+optional value and unmodified attribute. It records the snapshot at presentation: a modal
+invalidates the prior draw, and animation-only draws keep the last full panel. Both corpus scripts
+replay `tools/corpora/hud/panel.rec`, which changes attributes, polymorphs from row 15 to row 3,
+uses descriptive HP, and covers and restores the HUD. Native, Node WASM and `?hud=off` still draw
+the software text.
 
 ```json
 {"trace":"game","ver":2,"seed":999}

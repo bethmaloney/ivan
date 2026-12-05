@@ -17,6 +17,7 @@ import * as Saves from './saves/saves.ts';
 import * as Input from './input/input.ts';
 import * as MapCompare from './mapcompare/compare.ts';
 import * as MessageLog from './ui/message-log.ts';
+import * as PlayerHUD from './ui/player-hud.ts';
 import * as Analytics from './analytics/analytics.ts';
 import { Make as MakeAnalyticsClient } from './analytics/client.ts';
 
@@ -52,7 +53,8 @@ globalThis.ivanMusic = {
      game (analytics/game.ts). A no-op unless analytics was built in. */
 
   setPlaylist(Names: string): void {
-    Analytics.Playlist(Names);
+    if(IVAN_POSTHOG_KEY)
+      Analytics.Playlist(Names);
     Music.Api.setPlaylist(Names);
   }
 };
@@ -90,15 +92,18 @@ if(Input.Install())
 
 globalThis.ivanMapCompare = MapCompare.Install();
 globalThis.ivanMessageLog = MessageLog.Install();
+globalThis.ivanPlayerHUD = PlayerHUD.Install();
 
 /* Off by default, unlike every module above: in the list only when the bundle
    was built with IVAN_POSTHOG_KEY. */
 
-Harness.OnCrash((What, Cause, Made) => {
-  Analytics.Crashed(What, Cause, Made && { seed: Made.seed, ivan: Made.ivan, keys: Made.keys });
-});
+if(IVAN_POSTHOG_KEY) {
+  Harness.OnCrash((What, Cause, Made) => {
+    Analytics.Crashed(What, Cause, Made && { seed: Made.seed, ivan: Made.ivan, keys: Made.keys });
+  });
 
-Saves.OnOpen(Analytics.Opened);
+  Saves.OnOpen(Analytics.Opened);
 
-if(Analytics.Install(MakeAnalyticsClient))
-  Loaded.push('analytics');
+  if(Analytics.Install(MakeAnalyticsClient))
+    Loaded.push('analytics');
+}
