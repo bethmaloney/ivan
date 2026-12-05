@@ -63,9 +63,15 @@ for rec in "$HERE"/*.rec "$HERE"/effects/*.rec; do
     pids="$pids $!"
     i=$((i + 1))
   done
+  replay_failed=0
   for pid in $pids; do
-    wait "$pid"
+    wait "$pid" || replay_failed=1
   done
+  if [ "$replay_failed" -ne 0 ]; then
+    printf '\n  FAIL replay; see %s/*/run.log\n' "$WORK/$name"
+    FAILED=1
+    continue
+  fi
 
   # The game must not follow the visual seed. text.log is in here too: it is the
   # message stream, so it moves on any trajectory change the trace could sample

@@ -1406,6 +1406,9 @@ namespace
     }
 
     Out << "}\n" << std::flush;
+    if(!Out)
+      Fail(CONST_S("cannot write visual checkpoint trace"));
+
     CheckpointTaken[Index] = true;
   }
 }

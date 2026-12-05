@@ -72,7 +72,7 @@ void rain::Draw(blitdata& BlitData) const
   }
 
   col16 Color = Liquid->GetRainColor();
-  harness::MarkRainDraw(BlitData.Bitmap);
+  truth PaintedDrop = false;
 
   for(c = 0; c < Drops; ++c)
     if(Drop[c].MaxAge)
@@ -94,7 +94,11 @@ void rain::Draw(blitdata& BlitData) const
       }
 
       BlitData.Bitmap->AlphaPutPixel(DropPos + BlitData.Dest, Color, BlitData.Luminance, 255);
+      PaintedDrop = true;
     }
+
+  if(PaintedDrop)
+    harness::MarkRainDraw(BlitData.Bitmap);
 
   this->Drops = Drops;
 }

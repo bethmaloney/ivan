@@ -59,8 +59,12 @@ def configs(root, *arms):
                 yield f"{arm}: dungeon checkpoints occur at different replay inputs"
             if row["seed"] != base["seed"]:
                 yield f"{arm}: effective visual seed changed from {arms[0]}"
-            if all(row[key] == base[key] for key in ("viewport", "tiles", "transform")):
-                yield f"{arm}: resolved viewport, tile grid and transform unchanged from {arms[0]}"
+            if (
+                row["viewport"] == base["viewport"]
+                and row["transform"]["scale"] != base["transform"]["scale"]
+                and row["tiles"] == base["tiles"]
+            ):
+                yield f"{arm}: tile grid unchanged from {arms[0]} at a different scale"
             if cmp(base_image, image, shallow=False):
                 yield f"{arm}: composed dungeon pixels unchanged from {arms[0]}"
 
