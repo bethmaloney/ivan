@@ -16,7 +16,7 @@ nvm use              # in the repo; reads .nvmrc
 cd web
 npm ci
 npm run check        # typecheck + lint + tests. No browser, 9.8s
-npm run build        # -> dist/ivan-page.js
+npm run build        # -> dist/ivan-page.js and the optional ivan-map-view.mjs
 npm run e2e          # the browser suite. Needs an assembled ../dist (below)
 ```
 
@@ -721,6 +721,21 @@ a Web Lock for the life of the page; a tab that cannot get it plays with syncing
 off and says so on the page, which loses that session's progress but not the run
 already stored. A browser with no `navigator.locks` at all is not a reason to
 stop saving.
+
+## Experimental WebGL map
+
+SDL is the default. Use **WebGL** above the game to opt in or switch back
+without reloading. The button remembers the choice in this browser. Add
+`?webgl=on` or `?webgl=off` to override it for one page load. Start or continue
+a game to see the map; the main menu is still entirely SDL. If WebGL fails,
+play continues on SDL. Toggle off and on to retry. Stretched SDL frames
+(including xBRZ) stay entirely on SDL.
+
+The offscreen `?mapcompare=...` oracle and visible WebGL are mutually exclusive.
+For a local timing sample, add `?mapprofile=on` (or `&mapprofile=on`) and read
+`ivanMapView.stats()` in the console. `frames` includes CPU upload/submit
+times, CPU time at the present boundary and wall-clock time between presents.
+These are not GPU timer queries.
 
 ## What is here
 

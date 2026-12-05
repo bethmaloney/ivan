@@ -39,6 +39,34 @@ references.
    on text and menus crossing, including their modal/input and persistence
    contracts.
 
+## The opt-in implementation
+
+`?webgl=on` selects the visible map for this page load. The **WebGL** button
+switches live and remembers the choice for this origin; `?webgl=off` overrides
+it. SDL is the default and still presents every frame. The optional module
+is loaded separately. `?mapcompare=...` loads the same interpreter before
+starting the replay, but continues to select the independent, read-back
+oracle instead of the visible path.
+
+The shared command interpreter retains its RGB565 map texture only inside the
+current logical map rectangle; a resize recreates it, and area/camera resets
+mirror the backdrop and clear. Unwritten texels are transparent until C++'s
+normal dirty redraw gives them content. Neither enabling mid-game nor retrying
+after a loss seeds the texture from an old SDL frame. The presentation shader
+expands RGB565 to RGB only when writing to the visible canvas.
+
+Every software composition starts with an empty coverage mask over that
+rectangle. Software drawing marks its destination footprint (including
+font cells, cursor tiles, translucent overlays and dialog backgrounds).
+Covered fragments reveal the complete SDL frame underneath, not a guessed
+transparent colour. Effects sent to both renderers don't reset that mask, and
+`PrepareBuffer()` can still paint late overlays into it. A full-screen software
+paint or a stretched software buffer simply reveals SDL. The map canvas has
+the same CSS and backing dimensions as the SDL canvas, doesn't receive pointer
+events, and sits below DOM overlays. Failures drop the WebGL layer without
+changing the explicit yield after present. To retry after context loss, switch
+the setting off and on again.
+
 ## Keep the oracles separate
 
 Retain `game.jsonl` / `state.jsonl` as gameplay gates and `draws.jsonl` as the

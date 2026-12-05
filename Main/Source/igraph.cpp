@@ -219,7 +219,7 @@ void igraph::DrawCursor(v2 Pos, int CursorData, int Index)
   if(!(CursorData & (CURSOR_FLASH|CURSOR_TARGET)))
   {
 #ifdef IVAN_WASM_BROWSER
-    mapcompare::Backing("lummask", CursorBitmap, BlitData);
+    mapcompare::Backing("lummask", CursorBitmap, BlitData, true);
 #endif
     CursorBitmap->LuminanceMaskedBlit(BlitData);
     return;
@@ -228,7 +228,7 @@ void igraph::DrawCursor(v2 Pos, int CursorData, int Index)
   auto AlphaBlit = [&]
   {
 #ifdef IVAN_WASM_BROWSER
-    mapcompare::Backing("alphalum", CursorBitmap, BlitData);
+    mapcompare::Backing("alphalum", CursorBitmap, BlitData, true);
 #endif
     CursorBitmap->AlphaLuminanceBlit(BlitData);
   };

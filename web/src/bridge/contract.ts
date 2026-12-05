@@ -50,6 +50,11 @@ export const Bridges: Record<string, Bridge> = {
   ivanMessageLog: {
     source: 'Main/Source/message.cpp',
     methods: ['show', 'hide']
+  },
+
+  ivanMapView: {
+    source: 'FeLib/Source/mapcompare.cpp',
+    methods: ['tracking', 'profile', 'present']
   }
 };
 

@@ -289,6 +289,7 @@ void bitmap::Fill(int X, int Y, int Width, int Height, col16 Color)
   if(Height > Size.Y - Y)
     Height = Size.Y - Y;
 
+  mapview::Cover(this, X, Y, Width, Height);
   if(Color >> 8 == (Color & 0xFF))
   {
     Width <<= 1;
@@ -312,6 +313,7 @@ void bitmap::ClearToColor(col16 Color)
   if(drawlist::InterposeClearToColor(this, Color))
     return;
 
+  mapview::CoverAll(this);
   packcol16* Ptr = Image[0];
 
   if(Color >> 8 == (Color & 0xFF))
@@ -337,6 +339,7 @@ truth bitmap::HasColor(col16 findColor)
 
 void bitmap::ReplaceColor(col16 findColor,col16 replaceWith)
 {
+  mapview::CoverAll(this);
   for(int iY=0;iY<Size.Y;iY++)
     for(int iX=0;iX<Size.X;iX++)
       if(Image[iY][iX]==findColor)
@@ -344,9 +347,18 @@ void bitmap::ReplaceColor(col16 findColor,col16 replaceWith)
 }
 
 void bitmap::CopyLineFrom(int iYDest, bitmap* bmpFrom, int iYFrom, int iSize, bool bFailSafe){
+  mapview::Cover(this, 0, iYDest, iSize, 1);
   iSize*=sizeof(packcol16);
   if(bFailSafe && iYDest>=Size.Y)return;
   memcpy(&Image[iYDest][0], &bmpFrom->Image[iYFrom][0], iSize);
+}
+
+static inline void CoverBlit(cblitdata& B, bool Transformed = false)
+{
+  if(Transformed)
+    mapview::CoverAll(B.Bitmap);
+  else
+    mapview::Cover(B.Bitmap, B.Dest.X, B.Dest.Y, B.Border.X, B.Border.Y);
 }
 
 void bitmap::NormalBlit(cblitdata& BlitData) const
@@ -354,6 +366,7 @@ void bitmap::NormalBlit(cblitdata& BlitData) const
   if(drawlist::Interpose(drawlist::OP_NORMAL_BLIT, this, BlitData))
     return;
 
+  CoverBlit(BlitData, BlitData.Flags & 7);
   blitdata B = BlitData;
 
   if(!FastFlag)
@@ -520,6 +533,7 @@ void bitmap::LuminanceBlit(cblitdata& BlitData) const
   if(drawlist::Interpose(drawlist::OP_LUMINANCE_BLIT, this, BlitData))
     return;
 
+  CoverBlit(BlitData);
   blitdata B = BlitData;
 
   if(B.Luminance == NORMAL_LUMINANCE)
@@ -567,6 +581,7 @@ void bitmap::NormalMaskedBlit(cblitdata& BlitData) const
   if(drawlist::Interpose(drawlist::OP_NORMAL_MASKED_BLIT, this, BlitData))
     return;
 
+  CoverBlit(BlitData, BlitData.Flags & 7);
   blitdata B = BlitData;
 
   if(!FastFlag)
@@ -746,6 +761,7 @@ void bitmap::LuminanceMaskedBlit(cblitdata& BlitData) const
   if(drawlist::Interpose(drawlist::OP_LUMINANCE_MASKED_BLIT, this, BlitData))
     return;
 
+  CoverBlit(BlitData);
   blitdata B = BlitData;
 
   if(B.Luminance == NORMAL_LUMINANCE)
@@ -794,6 +810,7 @@ void bitmap::LuminanceMaskedBlit(cblitdata& BlitData) const
 
 void bitmap::SimpleAlphaBlit(bitmap* Bitmap, alpha Alpha, col16 MaskColor) const
 {
+  mapview::CoverAll(Bitmap);
   if(Alpha == 255)
   {
     blitdata B = { Bitmap,
@@ -835,6 +852,7 @@ void bitmap::AlphaMaskedBlit(cblitdata& BlitData) const
   if(drawlist::Interpose(drawlist::OP_ALPHA_MASKED_BLIT, this, BlitData))
     return;
 
+  CoverBlit(BlitData);
   blitdata B = BlitData;
 
   if(!AlphaMap)
@@ -891,6 +909,8 @@ void bitmap::DrawLine(v2 From, v2 To, col16 Color, truth Wide)
 
 void bitmap::DrawLine(int OrigFromX, int OrigFromY, int OrigToX, int OrigToY, col16 Color, truth Wide)
 {
+  mapview::Cover(this, Min(OrigFromX, OrigToX) - int(Wide), Min(OrigFromY, OrigToY) - int(Wide),
+                 abs(OrigToX - OrigFromX) + 1 + 2 * int(Wide), abs(OrigToY - OrigFromY) + 1 + 2 * int(Wide));
   if(OrigFromY == OrigToY)
   {
     DrawHorizontalLine(OrigFromX, OrigToX, OrigFromY, Color, Wide);
@@ -963,6 +983,8 @@ void bitmap::DrawLine(int OrigFromX, int OrigFromY, int OrigToX, int OrigToY, co
 
 void bitmap::DrawVerticalLine(int OrigX, int OrigFromY, int OrigToY, col16 Color, truth Wide)
 {
+  mapview::Cover(this, OrigX - int(Wide), Min(OrigFromY, OrigToY) - int(Wide),
+                 1 + 2 * int(Wide), abs(OrigToY - OrigFromY) + 1 + 2 * int(Wide));
   static cint PointX[] = { 0, -1, 1 };
   cint Times = Wide ? 3 : 1;
 
@@ -995,6 +1017,8 @@ void bitmap::DrawVerticalLine(int OrigX, int OrigFromY, int OrigToY, col16 Color
 
 void bitmap::DrawHorizontalLine(int OrigFromX, int OrigToX, int OrigY, col16 Color, truth Wide)
 {
+  mapview::Cover(this, Min(OrigFromX, OrigToX) - int(Wide), OrigY - int(Wide),
+                 abs(OrigToX - OrigFromX) + 1 + 2 * int(Wide), 1 + 2 * int(Wide));
   static cint PointY[] = { 0, -1, 1 };
   cint Times = Wide ? 3 : 1;
 
@@ -1402,6 +1426,7 @@ void bitmap::StretchBlitXbrz(cblitdata& BlitDataTo, bool bAllowTransparency) con
   unsigned char cr,cg,cb,ca;DBGLN;
   SDL_Surface* imgStretchedCopy=NULL;DBGLN;
   imgStretchedCopy=libxbrzscale::scale(SurfaceCache(Bto,true), imgCopy, Bto.Stretch);DBG3(imgStretchedCopy,DBGI(imgStretchedCopy->w),DBGI(imgStretchedCopy->h));
+  mapview::Cover(Bto.Bitmap, Bto.Dest.X, Bto.Dest.Y, imgStretchedCopy->w, imgStretchedCopy->h);
 //  if( ((Bto.Dest.X+imgStretchedCopy->w) >= Bto.Bitmap->GetSize().X) ||
 //      ((Bto.Dest.Y+imgStretchedCopy->h) >= Bto.Bitmap->GetSize().Y)    )ABORT("blit %d,%d + %d,%d outside dest bitmap %d,%d",Bto.Dest.X,Bto.Dest.Y,imgStretchedCopy->w,imgStretchedCopy->h,Bto.Bitmap->GetSize().X,Bto.Bitmap->GetSize().Y);
   // copy from surface the scaled image back to where it is expected TODO comment a more precise info...
@@ -1440,6 +1465,7 @@ void bitmap::StretchBlit(cblitdata& BlitData) const
 
   if(B.Stretch > 1)
   {
+    mapview::Cover(B.Bitmap, B.Dest.X, B.Dest.Y, B.Border.X * B.Stretch, B.Border.Y * B.Stretch);
     int tx = B.Dest.X;
 
     for(int x1 = B.Src.X; x1 < B.Src.X + B.Border.X; ++x1, tx += B.Stretch)
@@ -1536,6 +1562,7 @@ void bitmap::AlphaLuminanceBlit(cblitdata& BlitData) const
   if(drawlist::Interpose(drawlist::OP_ALPHA_LUMINANCE_BLIT, this, BlitData))
     return;
 
+  CoverBlit(BlitData);
   if(BlitData.Luminance == NORMAL_LUMINANCE)
   {
     AlphaMaskedBlit(BlitData);
@@ -1821,6 +1848,7 @@ truth bitmap::CreateLightning(v2 StartPos, v2 Direction, int MaxLength, col16 Co
 void bitmap::BlitAndCopyAlpha(bitmap* Bitmap, int Flags) const
 {
   drawlist::InterposeBarrier(Bitmap);
+  mapview::CoverAll(Bitmap);
 
   if(!FastFlag)
   {
@@ -2009,6 +2037,7 @@ void bitmap::FillAlpha(alpha Alpha)
 
 void bitmap::PowerPutPixel(int X, int Y, col16 Color, alpha Alpha, priority Priority)
 {
+  mapview::Cover(this, X, Y, 1, 1);
   if(X >= 0 && Y >= 0 && X < Size.X && Y < Size.Y)
   {
     Image[Y][X] = Color;
@@ -2031,6 +2060,7 @@ void bitmap::MaskedPriorityBlit(cblitdata& BlitData) const
   if(drawlist::Interpose(drawlist::OP_MASKED_PRIORITY_BLIT, this, BlitData))
     return;
 
+  CoverBlit(BlitData);
   if(!PriorityMap || !BlitData.Bitmap->PriorityMap)
   {
     LuminanceMaskedBlit(BlitData);
@@ -2091,6 +2121,7 @@ void bitmap::AlphaPriorityBlit(cblitdata& BlitData) const
   if(drawlist::Interpose(drawlist::OP_ALPHA_PRIORITY_BLIT, this, BlitData))
     return;
 
+  CoverBlit(BlitData);
   if(!AlphaMap)
   {
     MaskedPriorityBlit(BlitData);
@@ -2180,6 +2211,7 @@ void bitmap::FillPriority(priority Priority)
 void bitmap::FastBlitAndCopyAlpha(bitmap* Bitmap) const
 {
   drawlist::InterposeBarrier(Bitmap);
+  mapview::CoverAll(Bitmap);
 
   if(!FastFlag)
   {
@@ -2251,6 +2283,7 @@ void bitmap::AlphaPutPixel(int x, int y, col16 SrcCol, col24 Luminance, alpha Al
   if(drawlist::InterposeAlphaPutPixel(this, x, y, SrcCol, Luminance, Alpha))
     return;
 
+  mapview::Cover(this, x, y, 1, 1);
   int DestCol = Image[y][x];
   int NewRedLuminance = (Luminance >> 7 & 0x1F800) - 0x10000;
   int NewGreenLuminance = (Luminance >> 4 & 0xFE0) - 0x800;
@@ -2300,6 +2333,7 @@ cachedfont::cachedfont(v2 Size, col16 Color) : bitmap(Size, Color)
 
 void cachedfont::PrintCharacter(cblitdata B) const
 {
+  CoverBlit(B);
   if(B.Dest.X < 0 || B.Dest.Y < 0 || B.Dest.X + 10 >= B.Bitmap->Size.X || B.Dest.Y + 9 >= B.Bitmap->Size.Y)
   {
     NormalMaskedBlit(B);

@@ -27,6 +27,7 @@
 #include "felist.h"
 #include "feio.h"
 #include "harness.h"
+#include "mapview.h"
 
 void (*graphics::SwitchModeHandler)();
 
@@ -604,6 +605,10 @@ int graphics::GetTotSRegions(){
 
 void graphics::BlitDBToScreen()
 {
+#ifdef IVAN_WASM_BROWSER
+  const bool Profile = !harness::IsHeadless() && mapview::Profile();
+  const double FrameStart = Profile ? emscripten_get_now() : 0;
+#endif
   /* Before PrepareBuffer() below, which scales through xBRZ and also draws the
      DrawAboveAll overlays into the double buffer itself when no stretch region
      fired, so hashing its result would depend on the user's configuration. */
@@ -616,11 +621,15 @@ void graphics::BlitDBToScreen()
      the *next* frame's hash sees. Skipping it here would silently change the
      trace, which is the one thing this mode must not do. */
 
-  packcol16* SrcPtr = PrepareBuffer()->GetImage()[0];
+  bitmap* Prepared = PrepareBuffer();
+  packcol16* SrcPtr = Prepared->GetImage()[0];
 
   if(harness::IsHeadless())
     return;
 
+#ifdef IVAN_WASM_BROWSER
+  const double UploadStart = Profile ? emscripten_get_now() : 0;
+#endif
   void* DestPtr;
   int Pitch;
 
@@ -635,6 +644,9 @@ void graphics::BlitDBToScreen()
     SDL_UpdateTexture(Texture, NULL, SrcPtr, Res.X * sizeof(packcol16));
   }
 
+#ifdef IVAN_WASM_BROWSER
+  const double SubmitStart = Profile ? emscripten_get_now() : 0;
+#endif
   SDL_RenderClear(Renderer);
   SDL_RenderCopy(Renderer, Texture, NULL, NULL);
 #ifdef IVAN_WASM_BROWSER
@@ -644,6 +656,9 @@ void graphics::BlitDBToScreen()
   SDL_RenderPresent(Renderer);
 
 #ifdef IVAN_WASM_BROWSER
+  const double End = Profile ? emscripten_get_now() : 0;
+  mapview::Present(Prepared == DoubleBuffer && Scale == 1,
+                   SubmitStart - UploadStart, End - SubmitStart, End - FrameStart);
   SDL_ResetHint(SDL_HINT_EMSCRIPTEN_ASYNCIFY);
   emscripten_sleep(0);
 #endif

@@ -15,6 +15,7 @@
 
 #include "v2.h"
 #include "SDL.h"
+#include "mapview.h"
 
 class bitmap;
 class rawbitmap;
@@ -64,8 +65,8 @@ class bitmap
   void Save(outputfile&) const;
   void Load(inputfile&);
   void Save(cfestring&) const;
-  void PutPixel(int X, int Y, col16 Color) { Image[Y][X] = Color; }
-  void PutPixel(v2 Pos, col16 Color) { Image[Pos.Y][Pos.X] = Color; }
+  void PutPixel(int X, int Y, col16 Color) { mapview::Cover(this, X, Y, 1, 1); Image[Y][X] = Color; }
+  void PutPixel(v2 Pos, col16 Color) { PutPixel(Pos.X, Pos.Y, Color); }
   void PowerPutPixel(int, int, col16, alpha, priority);
   col16 GetPixel(int X, int Y) const { return Image[Y][X]; }
   col16 GetPixel(v2 Pos) const { return Image[Pos.Y][Pos.X]; }
@@ -185,6 +186,10 @@ inline void bitmap::FastBlit(bitmap* Bitmap) const
   if(drawlist::Target && drawlist::InterceptFastBlit(this, Bitmap))
     return;
 
+  if(Size.X == Bitmap->Size.X)
+    mapview::Cover(Bitmap, 0, 0, Size.X, Size.Y);
+  else
+    mapview::CoverAll(Bitmap);
   memcpy(Bitmap->Image[0], Image[0], XSizeTimesYSize * sizeof(packcol16));
 }
 
@@ -193,6 +198,10 @@ inline void bitmap::FastBlit(bitmap* Bitmap, v2 Pos) const
   if(drawlist::Target && drawlist::InterceptFastBlitPos(this, Bitmap, Pos))
     return;
 
+  if(Pos.X >= 0 && Pos.X + Size.X <= Bitmap->Size.X)
+    mapview::Cover(Bitmap, Pos.X, Pos.Y, Size.X, Size.Y);
+  else
+    mapview::CoverAll(Bitmap);
   packcol16** SrcImage = Image;
   packcol16** DestImage = Bitmap->Image;
   cint Bytes = Size.X * sizeof(packcol16);

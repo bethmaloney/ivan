@@ -1,8 +1,11 @@
 #ifdef IVAN_WASM_BROWSER
 
 #include <emscripten.h>
+#include <algorithm>
+#include <vector>
 
 #include "mapcompare.h"
+#include "mapview.h"
 
 EM_JS(int, IvanMapCompareFirst, (), {
   var Probe = globalThis.ivanMapCompare;
@@ -52,10 +55,31 @@ EM_JS(void, IvanMapCompareFinish, (int Renders, int Commands), {
   if(Probe) Probe.finish(Renders, Commands);
 });
 
+EM_JS(int, IvanMapViewTracking, (), {
+  var View = globalThis.ivanMapView;
+  return View && View.tracking();
+});
+
+EM_JS(int, IvanMapViewProfile, (), {
+  var View = globalThis.ivanMapView;
+  return View && View.profile();
+});
+
+EM_JS(void, IvanMapViewPresent,
+      (int Compatible, const void* Mask, int Length, double Upload, double Submit, double Frame), {
+  var View = globalThis.ivanMapView;
+  if(View) View.present(Compatible, HEAPU8.subarray(Mask >>> 0, (Mask >>> 0) + Length),
+                        Upload, Submit, Frame);
+});
+
 namespace
 {
   const bitmap* Map;
   const bitmap* Tile;
+  v2 MapOrigin, MapExtent;
+  std::vector<unsigned char> SoftwareCoverage;
+  bool MirrorBacking;
+  bool FullyCovered;
 
   int Role(const bitmap* Bitmap)
   {
@@ -68,7 +92,7 @@ namespace
   }
 
   bool SendDraw(const char* Op, const bitmap* Source, const bitmap* Dest,
-                v2 Src, v2 Dst, v2 Size, unsigned Arg, unsigned Color, unsigned Custom, bool Backing)
+                v2 Src, v2 Dst, v2 Size, unsigned Arg, unsigned Color, unsigned Custom, int Backing)
   {
     const int From = Role(Source);
     const bitmap* External = From ? nullptr : Source;
@@ -82,17 +106,49 @@ namespace
 }
 
 bool mapcompare::Active = false;
+const bitmap* mapview::CoverageTarget = nullptr;
 
-static int FirstRender()
+void mapview::Mark(int X, int Y, int W, int H)
 {
-  static const int First = IvanMapCompareFirst();
-  return First;
+  if(FullyCovered)
+    return;
+
+  const int Left = std::max(X - MapOrigin.X, 0);
+  const int Top = std::max(Y - MapOrigin.Y, 0);
+  const int Right = std::min(X + W - MapOrigin.X, MapExtent.X);
+  const int Bottom = std::min(Y + H - MapOrigin.Y, MapExtent.Y);
+  if(Left >= Right || Top >= Bottom)
+    return;
+  FullyCovered = Left == 0 && Right == MapExtent.X && Top == 0 && Bottom == MapExtent.Y;
+  if(!FullyCovered)
+    for(int Row = Top; Row < Bottom; ++Row)
+      std::fill_n(SoftwareCoverage.data() + Row * MapExtent.X + Left, Right - Left, 255);
+}
+
+void mapview::CoverAll(const bitmap* Target)
+{
+  if(Target && Target == CoverageTarget)
+    FullyCovered = true;
+}
+
+void mapview::Present(bool Compatible, double Upload, double Submit, double Frame)
+{
+  IvanMapViewPresent(Compatible && CoverageTarget && !FullyCovered, SoftwareCoverage.data(),
+                     SoftwareCoverage.size(), Upload, Submit, Frame);
+}
+
+bool mapview::Profile()
+{
+  return IvanMapViewProfile();
 }
 
 bool mapcompare::Wanted(ulong Render)
 {
-  const int First = FirstRender();
-  return First == -2 || (First >= 0 && Render >= ulong(First) && Render - ulong(First) < 3);
+  const int First = IvanMapCompareFirst();
+  MirrorBacking = First == -2;
+  if(!MirrorBacking)
+    mapview::CoverageTarget = nullptr;
+  return MirrorBacking || (First >= 0 && Render >= ulong(First) && Render - ulong(First) < 3);
 }
 
 void mapcompare::Begin(ulong Render, const bitmap* MapBitmap, const bitmap* TileBitmap,
@@ -100,6 +156,9 @@ void mapcompare::Begin(ulong Render, const bitmap* MapBitmap, const bitmap* Tile
 {
   Map = MapBitmap;
   Tile = TileBitmap;
+  MapOrigin = Origin;
+  MapExtent = Extent;
+  mapview::CoverageTarget = nullptr;
   const v2 Size = Map->GetSize(), TileSize = Tile->GetSize();
   Active = IvanMapCompareBegin(Render, Size.X, Size.Y, TileSize.X, TileSize.Y,
                               (Tile->GetPriorityMap() ? 1 : 0) | (Map->GetPriorityMap() ? 2 : 0),
@@ -129,22 +188,29 @@ bool mapcompare::IsTile(const bitmap* Bitmap)
 
 void mapcompare::End()
 {
-  IvanMapCompareEnd(Pixels(Map->GetImage()));
+  if(Active)
+    IvanMapCompareEnd(Pixels(Map->GetImage()));
   Active = false;
+  if(IvanMapViewTracking())
+  {
+    SoftwareCoverage.assign(MapExtent.X * MapExtent.Y, 0);
+    FullyCovered = false;
+    mapview::CoverageTarget = Map;
+  }
 }
 
 bool mapcompare::TrackingBacking(const bitmap* Bitmap)
 {
-  return FirstRender() == -2 && !Active && Bitmap == Map;
+  return MirrorBacking && !Active && Bitmap == Map;
 }
 
-void mapcompare::Backing(const char* Op, const bitmap* Source, cblitdata& Data)
+void mapcompare::Backing(const char* Op, const bitmap* Source, cblitdata& Data, bool SoftwareOverlay)
 {
   if(!TrackingBacking(Data.Bitmap))
     return;
 
   SendDraw(Op, Source, Data.Bitmap, Data.Src, Data.Dest, Data.Border,
-           Data.Luminance, Data.MaskColor, Data.CustomData, true);
+           Data.Luminance, Data.MaskColor, Data.CustomData, SoftwareOverlay ? 2 : 1);
 }
 
 void mapcompare::Effect(const char* Kind, v2 Origin, const v2* Points, int Count, col16 Color)
@@ -156,7 +222,7 @@ void mapcompare::Effect(const char* Kind, v2 Origin, const v2* Points, int Count
 
 void mapcompare::Finish(ulong Renders, ulong Commands)
 {
-  if(FirstRender() == -2)
+  if(IvanMapCompareFirst() == -2)
     IvanMapCompareFinish(Renders, Commands);
 }
 

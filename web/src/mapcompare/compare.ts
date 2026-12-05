@@ -1,6 +1,8 @@
 import * as Query from '../platform/query.ts';
-import { Inside, Renderer, Require, UnsupportedDraw } from './renderer.ts';
-import type { Control, Draw, Rect } from './renderer.ts';
+import { Inside, Require } from './renderer.ts';
+import type { Control, Draw, Rect, Renderer } from './renderer.ts';
+
+export type Runtime = Pick<typeof import('./renderer.ts'), 'Renderer' | 'UnsupportedDraw'>;
 
 const Windows = 3;
 const ControlCrop: Rect = [480, 240, 112, 32];
@@ -53,7 +55,7 @@ function Digest(Pixels: Uint16Array, Stride: number): string {
   return (Hash >>> 0).toString(16).padStart(8, '0');
 }
 
-export function Install() {
+export function Install(Runtime?: Runtime) {
   const Pick = Query.Setting('mapcompare');
   const Sweep = Pick === 'all';
   let First = -1;
@@ -122,7 +124,8 @@ export function Install() {
   }
 
   function NewGPU(): Renderer {
-    const Renderer_ = new Renderer(Size, TileSize, TilePriority, Mode);
+    Require(Runtime, 'the WebGL2 interpreter did not load');
+    const Renderer_ = new Runtime.Renderer(Size, TileSize, TilePriority, Mode);
     Driver = Renderer_.driver;
     return Renderer_;
   }
@@ -207,7 +210,7 @@ export function Install() {
           }
         }
       } catch(Error_) {
-        if(!(Error_ instanceof UnsupportedDraw))
+        if(!Runtime || !(Error_ instanceof Runtime.UnsupportedDraw))
           return Fail(Error_);
         Note(Op, String(Error_));
       }
