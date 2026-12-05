@@ -423,6 +423,118 @@ verbatim, so `?sfx=off` reaches the game as `--sfx off`: `harness::ParseArgs` is
 an if/else-if chain with no else (`harness.cpp:357`), so it is ignored rather than
 rejected, and the page keeps one list of options rather than two that must agree.
 
+## Analytics — `src/analytics/`
+
+Two questions: is anyone playing, and is it crashing. Answered with
+[PostHog](https://posthog.com), and **off unless the bundle was built with a
+key**:
+
+```bash
+IVAN_POSTHOG_KEY=phc_... IVAN_POSTHOG_HOST=https://us.i.posthog.com npm run build
+```
+
+Environment variables read by `build.mjs`, the same way as `IVAN_CRASH_ENDPOINT`
+and for the same reason. The key is a public client-side key, not a secret — it
+ships inside `ivan-page.js`. `deploy.yml` takes both from GitHub Actions
+repository *variables* of the same names; `IVAN_POSTHOG_HOST` defaults to
+PostHog's US cloud when empty.
+
+With no key, off means absent rather than idle. `main.ts` imports the one module
+that imports `posthog-js` (`client.ts`), and `build.mjs` resolves that import to
+`absent.ts` instead — esbuild cannot drop the library as dead code, because the
+package does not declare itself side-effect free. A keyless bundle is 16.5KB and
+a keyed one 226.7KB (75KB gzipped); `bundle.test.ts` builds both and reads them.
+The keyed size is posthog-js's slim, no-external build plus the one extension
+`client.ts` asks for: the slim build has a `captureException()` with nothing
+behind it, which returns undefined and sends nothing, silently. That pair is
+214KB minified by itself against 452KB for the default build, and has no session
+recorder, surveys, toolbar or autocapture compiled in and no code path that
+fetches them from PostHog's CDN afterwards.
+
+So a local build, the corpora and `npm run e2e` on a developer's machine load
+nothing and send nothing. `?analytics=off` switches a keyed build off for one
+page load.
+
+### What is sent
+
+| event | when | properties |
+|---|---|---|
+| `$pageview` | the bundle ran | |
+| `game started` | the game left the main menu | `how`: `new` or `loaded` |
+| `game ended` | the game returned to the main menu | `how`: `death`, `victory` or `quit`; `minutes` |
+| `session heartbeat` | every 5 minutes, if the tab is visible and a key or click happened since the last one | `minutes` since load, `playing` |
+| `$pageleave` | the tab closed (posthog-js's own) | |
+| `$exception` | the harness filed a crash report | `what`, `stack`, `seed`, `ivan`, `keys` (a count), `playing`, `minutes` |
+
+Every one of ours carries `build`, the id `ivanHarness.build` names. posthog-js
+adds its usual envelope to each: URL, referrer, browser, OS, screen size,
+timezone, and ids for the session and the page load. PostHog's servers see the
+IP address and derive a country and city from it; "Discard client IP data" in
+the PostHog project's settings is where that is turned off, not here.
+
+**The game says none of this.** There is no C++ hook for "a game started", so
+`game.ts` reads it off two things the wasm side already lets the page see:
+
+- **The music playlist**, which `audio::PushPlaylist` forwards unconditionally
+  and whatever the volume. `game.cpp` pushes `newgame.mid` at the top of a new
+  game, `mainmenu.mid` whenever `game::End` returns to the menu, and
+  `defeat.mid` / `victory.mid` from the two endings. `main.ts` puts the watcher
+  in front of `ivanMusic.setPlaylist`.
+- **The save files the game opens**, through the same `FS.trackingDelegate` the
+  saves module syncs from (`Saves.OnOpen`). `game::Load` sets no music, so a
+  save made on the world map resumes with `mainmenu.mid` still on the list —
+  the playlist alone missed every such load until the player walked into
+  somewhere. What a load does do is open a world or level file to read; the
+  Continue menu reads each `.sav` for its header and never touches those.
+
+It is inference and it has edges. `quit` is both "save and flee" and "cowardly
+quit", which are indistinguishable from here. A tab closed mid-game ends with a
+`$pageleave` and no `game ended`. Under `?saves=off` nothing watches the mount,
+so a world-map load is only seen once the music changes.
+
+### Crashes
+
+`harness/report.ts` already owns the three failure paths — `onAbort`, an
+unhandled rejection, the `error` event — and its `Take()` is the one place they
+meet. Analytics is a listener on that (`Harness.OnCrash`), so PostHog's error
+tracking gets exactly the crashes a stored report exists for, once each, beside
+the `localStorage` copy and the `IVAN_CRASH_ENDPOINT` POST rather than instead of
+either. posthog-js's own exception autocapture stays off: it would be a second
+set of listeners on the same three events.
+
+The stack goes twice: parsed into `$exception_list`, and raw as `stack`, because
+the parser was written for JavaScript frames and drops a wasm frame it cannot
+read. A wasm abort hands `onAbort` a string, so the Error is made there, where
+`abort()` and its callers are still on the stack. `ivanHarness.report('note')`
+goes down the same path and arrives as `what: reported by hand`.
+
+### What is not
+
+- **No identity.** `persistence: 'memory'`: no cookie and nothing in
+  `localStorage`, so the id lasts one page load. A player is counted once per
+  visit and cannot be followed across visits — "unique users" in PostHog means
+  page loads. No person profiles.
+- **Nothing typed.** No autocapture, no session recording, no heatmaps, no
+  surveys, no feature-flag or remote-config request. The heartbeat's key
+  listener keeps one boolean. The `keys` on a crash is a count.
+- **No recording, no save, no name.** The crash report's recording is every key
+  the player pressed, the character's name among them, and it stays in the
+  stored report. An abort message can quote a save path, which *is* the name
+  (`/ivan/Save/<name>.sav`), so anything under `/ivan/` is rewritten to
+  `/ivan/<path>` in the message and the stack before it leaves.
+- **No bots.** posthog-js drops events from anything that looks automated,
+  headless Chromium included — which is why `e2e/analytics.spec.ts` has to
+  disguise itself to see one.
+
+### The browser suite and a keyed build
+
+CI runs Playwright against the artifact it is about to publish, and that
+artifact has the real key in it. Every spec therefore imports `test` from
+`e2e/page.ts`, which answers any request leaving the page's origin itself: no
+CI run files an event in the real project, and the requests become something
+`analytics.spec.ts` can read. That spec has one test for each kind of `dist/`
+and skips the other.
+
 ## Saves — `src/saves/saves.ts`
 
 The game writes saves with `fopen` and knows nothing about any of this. What
@@ -498,7 +610,7 @@ stop saving.
 web/
   src/
     main.ts                 the entry point, and the only place a global is assigned
-    env.d.ts                IVAN_BUILD_ID and IVAN_CRASH_ENDPOINT, esbuild --define
+    env.d.ts                IVAN_BUILD_ID, IVAN_CRASH_ENDPOINT and the two IVAN_POSTHOG_*, esbuild --define
     audio/
       sfx.ts                sound effects, and sfx.test.ts
       music.ts              the soundtrack, and music.test.ts
@@ -507,14 +619,21 @@ web/
       report.ts             crash reports, and report.test.ts
     saves/
       saves.ts              the player's data in IndexedDB, and saves.test.ts
+    analytics/
+      analytics.ts          usage events and crash capture, and analytics.test.ts
+      game.ts               menu or playing, read off the music playlist
+      client.ts             the only import of posthog-js
+      absent.ts             what client.ts resolves to with no key
+      bundle.test.ts        builds the bundle both ways and reads it
     platform/
       query.ts              the query string, once, for ?sfx=off ... ?wipesaves
-      build.ts              the two esbuild --define values, readable under node
+      build.ts              the esbuild --define values, readable under node
     bridge/
       contract.ts           the six EM_JS targets, checked from both ends
       contract.test.ts      parses the C++ and diffs it against contract.ts
       globals.d.ts          the console APIs and the Module object, typed
   e2e/                      Playwright, against an assembled dist/
+    page.ts                 the `test` the specs import: nothing leaves the origin
   build.mjs                 esbuild
 ```
 

@@ -175,6 +175,10 @@ it. If you find one that is wrong, correct it in place and say what it was.
   call `iosystem::AlertConfirmMsg` on a failure path is a hazard for the harness.
 - **The crash endpoint is `IVAN_CRASH_ENDPOINT` in the environment**, read by `web/build.mjs`. It was
   `-DWASM_CRASH_ENDPOINT`; nothing in CMake computes a build id or an endpoint any more.
+- **Analytics is `IVAN_POSTHOG_KEY` and `IVAN_POSTHOG_HOST` in the environment**, read by
+  `web/build.mjs` like the crash endpoint and set in CI from repository variables. Unset, posthog-js
+  is not in the bundle at all. CI's Playwright run is against a *keyed* build, so a new spec must
+  import `test` from `web/e2e/page.ts` or it will send events to the real project.
 - **A new sound file must go through `tools/sound/normalize.py`.** Every wav under `Sound/` sits at a
   loudness its `SoundEffects.cfg` section declares, and nothing scales them afterwards — the page's
   bus is at unity (§9.7b). A file dropped in at its own level is as wrong as one at the wrong

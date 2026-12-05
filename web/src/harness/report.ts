@@ -217,15 +217,32 @@ function Post(Sending: Report): void {
   }, undefined);
 }
 
+/* Who else wants to know. main.ts points this at analytics; it is a callback
+   rather than an import so the harness keeps working with nothing behind it. */
+
+type Listener = (What: string, Cause: unknown, Made: Report | null) => void;
+
+const Listeners: Listener[] = [];
+
+export function OnCrash(Fn: Listener): void {
+  Listeners.push(Fn);
+}
+
 let Reported = false;
 
-export function Take(What: string, Detail: unknown): void {
+/* Cause is the thing thrown; Detail is its stack as text, which a listener
+   wanting the Error itself cannot get back out of a string. */
+
+export function Take(What: string, Detail: unknown, Cause: unknown = Detail): void {
   if(Reported)
     return;
 
   Reported = true;
 
   const Made = Safely('building a report', () => Build(What, Detail), null);
+
+  for(const Fn of Listeners)
+    Safely('telling a listener', () => Fn(What, Cause, Made), undefined);
 
   if(!Made) {
     console.error('ivan: ' + What + '\n' + String(Detail));
@@ -268,18 +285,21 @@ export function Install(): void {
   const Prior = Module.onAbort;
 
   Module.onAbort = (Reason: unknown) => {
-    Take('aborted', Reason);
+    /* abort() is still on the stack here, under whatever called it, so an
+       Error made now carries the frames the reason string does not. */
+    Take('aborted', Reason, Reason instanceof Error ? Reason : new Error(String(Reason)));
     Prior?.(Reason);
   };
 
   addEventListener('unhandledrejection', (Event_) => {
     const Reason: unknown = Event_.reason;
     Take('unhandled rejection',
-         (Reason instanceof Error ? Reason.stack : null) ?? Reason);
+         (Reason instanceof Error ? Reason.stack : null) ?? Reason, Reason);
   });
 
   addEventListener('error', (Event_) => {
-    Take('uncaught error', Event_.error?.stack ?? Event_.message);
+    Take('uncaught error', Event_.error?.stack ?? Event_.message,
+         Event_.error ?? Event_.message);
   });
 }
 
@@ -341,4 +361,5 @@ export const Api: IvanHarness = {
 
 export function Reset(): void {
   Reported = false;
+  Listeners.length = 0;
 }

@@ -18,6 +18,7 @@
     "@types/node": "^24.13.3",
     "esbuild": "^0.28.2",
     "oxlint": "^1.78.0",
+    "posthog-js": "^1.457.11",
     "typescript": "^7.0.2"
   },
   "engines": {

@@ -14,6 +14,8 @@ import * as Sfx from './audio/sfx.ts';
 import * as Music from './audio/music.ts';
 import * as Harness from './harness/report.ts';
 import * as Saves from './saves/saves.ts';
+import * as Analytics from './analytics/analytics.ts';
+import { Make as MakeAnalyticsClient } from './analytics/client.ts';
 
 /* What the browser test asserts against, so a module that fails to initialise
    is a failed assertion rather than a page quietly missing a feature. */
@@ -40,7 +42,17 @@ Loaded.push('sfx');
    the autoplay listener, here rather than at music.ts's top level so that
    importing the module does not require a document. */
 
-globalThis.ivanMusic = Music.Api;
+globalThis.ivanMusic = {
+  ...Music.Api,
+
+  /* The playlist is the only thing the wasm side says that tells a menu from a
+     game (analytics/game.ts). A no-op unless analytics was built in. */
+
+  setPlaylist(Names: string): void {
+    Analytics.Playlist(Names);
+    Music.Api.setPlaylist(Names);
+  }
+};
 Music.Install();
 Loaded.push('music');
 
@@ -65,3 +77,15 @@ Loaded.push('harness');
 globalThis.ivanSaves = Saves.Api;
 Saves.Install();
 Loaded.push('saves');
+
+/* Off by default, unlike every module above: in the list only when the bundle
+   was built with IVAN_POSTHOG_KEY. */
+
+Harness.OnCrash((What, Cause, Made) => {
+  Analytics.Crashed(What, Cause, Made && { seed: Made.seed, ivan: Made.ivan, keys: Made.keys });
+});
+
+Saves.OnOpen(Analytics.Opened);
+
+if(Analytics.Install(MakeAnalyticsClient))
+  Loaded.push('analytics');

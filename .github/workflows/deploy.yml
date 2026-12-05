@@ -162,7 +162,12 @@ jobs:
 
       # One step, because emsdk_env.sh exports EMSDK and a PATH that emcmake
       # needs and that does not survive the step boundary.
+      # Repository *variables*, not secrets: the key is public and ships in ivan-page.js.
+      # Unset, both are empty and posthog-js is left out of the bundle.
       - name: Build for the browser
+        env:
+          IVAN_POSTHOG_KEY: ${{ vars.IVAN_POSTHOG_KEY }}
+          IVAN_POSTHOG_HOST: ${{ vars.IVAN_POSTHOG_HOST }}
         run: |
           . ~/emsdk/emsdk_env.sh
           emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release \

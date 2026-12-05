@@ -253,6 +253,27 @@ function Touched(Path: string): void {
   Schedule(DebounceMs);
 }
 
+/* A file opened to read is the only sign of a save being loaded
+   (analytics/game.ts). Runs inside an fopen, so a listener may not throw. */
+
+type OpenListener = (Path: string, Flags: number) => void;
+
+const OpenListeners: OpenListener[] = [];
+
+export function OnOpen(Fn: OpenListener): void {
+  OpenListeners.push(Fn);
+}
+
+function Opened(Path: string, Flags: number): void {
+  for(const Fn of OpenListeners) {
+    try {
+      Fn(String(Path), Flags);
+    } catch (Error_) {
+      console.warn('ivanSaves: an open listener failed: ' + Said(Error_));
+    }
+  }
+}
+
 /* Every way the mount can change. Deletions matter as much as writes: the
    game removes the save set when the player dies (game.cpp:3843), and a
    deletion that never reached IndexedDB would put a dead character back on
@@ -276,6 +297,7 @@ function Track(): void {
     return;
   }
 
+  Delegate.onOpenFile = Opened;
   Delegate.onWriteToFile = Touched;
   Delegate.onDeletePath = Touched;
   Delegate.onMakeDirectory = Touched;
