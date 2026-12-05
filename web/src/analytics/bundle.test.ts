@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const Web = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-function Bundle(Env: Record<string, string>): string {
+function Bundle(Env: Record<string, string>) {
   const Out = mkdtempSync(join(tmpdir(), 'ivan-bundle-'));
 
   try {
@@ -21,7 +21,10 @@ function Bundle(Env: Record<string, string>): string {
       stdio: 'pipe'
     });
 
-    return readFileSync(join(Out, 'ivan-page.js'), 'utf8');
+    return {
+      Page: readFileSync(join(Out, 'ivan-page.js'), 'utf8'),
+      Map: readFileSync(join(Out, 'ivan-map-view.mjs'), 'utf8')
+    };
   } finally {
     rmSync(Out, { recursive: true, force: true });
   }
@@ -31,23 +34,24 @@ function Bundle(Env: Record<string, string>): string {
    event names it sends. */
 
 const Marks = ['capture_pageview', '$pageleave', '$exception_list'];
+const MapMarks = ['map renderer', 'interval_median_ms', 'fallback_reason', 'opt_out', 'context_loss', 'creation_failure'];
 
-test('a bundle built with no key does not contain posthog-js', () => {
-  const Text = Bundle({});
+test('keyless bundles contain neither posthog-js nor map telemetry', () => {
+  const { Page, Map } = Bundle({});
 
-  for(const Mark of Marks)
-    ok(!Text.includes(Mark), Mark + ' is in a keyless bundle');
+  for(const Mark of [...Marks, ...MapMarks])
+    ok(!Page.includes(Mark) && !Map.includes(Mark), Mark + ' is in a keyless bundle');
 
-  ok(Text.length < 40000, 'a keyless bundle of ' + Text.length + ' bytes has grown a library');
+  ok(Page.length < 40000, 'a keyless bundle of ' + Page.length + ' bytes has grown a library');
 });
 
 test('a bundle built with a key contains it, the host and the library', () => {
-  const Text = Bundle({ IVAN_POSTHOG_KEY: 'phc_bundle_test',
-                        IVAN_POSTHOG_HOST: 'https://ph.example' });
+  const { Page: Text } = Bundle({ IVAN_POSTHOG_KEY: 'phc_bundle_test',
+                                IVAN_POSTHOG_HOST: 'https://ph.example' });
 
   ok(Text.includes('phc_bundle_test'));
   match(Text, /["']https:\/\/ph\.example["']/);
 
-  for(const Mark of Marks)
+  for(const Mark of [...Marks, ...MapMarks.slice(0, 3)])
     ok(Text.includes(Mark), Mark + ' is missing from a keyed bundle');
 });

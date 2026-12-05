@@ -1,6 +1,7 @@
 import * as Query from '../platform/query.ts';
-import { Available, Selected } from './setting.ts';
+import { Available, Selection } from './setting.ts';
 import { Show } from './status.ts';
+import type { MapTelemetry } from '../analytics/map.ts';
 import type { Runtime } from './compare.ts';
 import type { Status } from './status.ts';
 import type { Install as InstallView } from './view.ts';
@@ -13,19 +14,25 @@ function LoadMap(): Promise<typeof import('./view.ts')> {
   return import(Path);
 }
 
-export function Start(Use: (View: View) => void, UseProbe: (Runtime: Runtime) => void): ViewBridge {
+export function Start(Use: (View: View) => void, UseProbe: (Runtime: Runtime) => void,
+                      Telemetry?: MapTelemetry): ViewBridge {
   const Button = document.querySelector<HTMLButtonElement>('#webgl-map')!;
   const Allowed = Available();
   const Profile = Query.Setting('mapprofile') === 'on';
-  const Enabled = Allowed && Selected();
+  const Choice = Allowed ? Selection() : null;
+  const Enabled = Choice === 'on';
+  if(IVAN_POSTHOG_KEY && Choice === 'off')
+    Telemetry?.fallback('opt_out');
   let State: Status = Allowed ? 'off' : 'unavailable';
   let Reason = Allowed ? null : 'Visible map is disabled in this page mode';
   let Failure: string | null = null;
   let Requested = Enabled;
   const Bridge: ViewBridge = {
     tracking: () => false,
-    profile: () => false,
-    present: () => {},
+    profile: () => IVAN_POSTHOG_KEY ? Telemetry?.active() ?? false : false,
+    present: IVAN_POSTHOG_KEY && Telemetry
+      ? (_Compatible, _Mask, Upload, Submit, _Frame, Renders = 0) => Telemetry.present(Renders, false, Upload, Submit)
+      : () => {},
     stats: () => ({ enabled: Requested, status: State, reason: Reason, visible: false, failure: Failure,
                     driver: null, renders: 0, presents: 0, crop: null, frames: [] })
   };
@@ -43,12 +50,14 @@ export function Start(Use: (View: View) => void, UseProbe: (Runtime: Runtime) =>
     }
     try {
       const Map = await LoadMap();
-      Use(Map.Install(!!Event));
+      Use(Map.Install(!!Event, IVAN_POSTHOG_KEY ? Telemetry : undefined));
       Button.onclick = null;
     } catch(Error_) {
       Button.disabled = !Allowed;
       Failure = Reason = `Could not load the WebGL map module (${String(Error_)})`;
       State = 'failed';
+      if(IVAN_POSTHOG_KEY)
+        Telemetry?.fallback('load_failure');
       Show(State, Reason);
     }
   }

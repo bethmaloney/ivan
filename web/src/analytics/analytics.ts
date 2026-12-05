@@ -8,7 +8,7 @@ import * as Game from './game.ts';
 export type Properties = Record<string, string | number | boolean | null>;
 
 export interface Client {
-  capture(Event: string, Props: Properties): void;
+  capture(Event: string, Props: Properties, Beacon?: boolean): void;
   exception(Cause: Error, Props: Properties): void;
 }
 
@@ -49,11 +49,15 @@ function Minutes(Since: number): number {
   return Math.round((Date.now() - Since) / 6000) / 10;
 }
 
-function Send(Event: string, Props: Properties = {}): void {
+function Send(Event: string, Props: Properties = {}, Beacon?: boolean): void {
   const To = Active;
 
   if(To)
-    Safely('sending ' + Event, () => To.capture(Event, { build: BuildId(), ...Props }));
+    Safely('sending ' + Event, () => To.capture(Event, { build: BuildId(), ...Props }, Beacon));
+}
+
+export function MapRendered(Props: Properties): void {
+  Send('map renderer', Props, true);
 }
 
 export function Enabled(): boolean {

@@ -218,6 +218,7 @@ interface IvanModal {
 
 interface IvanModule {
   arguments?: string[];
+  ctx?: WebGLRenderingContext | WebGL2RenderingContext;
 
   /* shell.html's, not the runtime's: the high-water mark of what startup was
      ever waiting for. Read by the browser test, which is the only assertion

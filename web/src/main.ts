@@ -18,8 +18,10 @@ import * as PlayerHUD from './ui/player-hud.ts';
 import * as Input from './input/input.ts';
 import * as MapCompare from './mapcompare/compare.ts';
 import * as MapView from './mapcompare/start.ts';
+import { Available as MapAvailable } from './mapcompare/setting.ts';
 import * as Analytics from './analytics/analytics.ts';
 import { Make as MakeAnalyticsClient } from './analytics/client.ts';
+import { Observe as ObserveMap } from './analytics/map.ts';
 
 /* What the browser test asserts against, so a module that fails to initialise
    is a failed assertion rather than a page quietly missing a feature. */
@@ -94,17 +96,10 @@ if(Input.Install()) {
   globalThis.ivanUI?.Install(Input.CaptureModalInput, Input.ReleaseModalInput);
 }
 
-const Probe = globalThis.ivanMapCompare = MapCompare.Install();
-globalThis.ivanMapView = MapView.Start(View => {
-  globalThis.ivanMapView = View;
-  globalThis.ivanMapCompare = { ...View.stream, stats: Probe.stats };
-}, Runtime => {
-  globalThis.ivanMapCompare = MapCompare.Install(Runtime);
-});
-
 /* Off by default, unlike every module above: in the list only when the bundle
    was built with IVAN_POSTHOG_KEY. */
 
+let MapTimings: ReturnType<typeof ObserveMap> | undefined;
 if(IVAN_POSTHOG_KEY) {
   Harness.OnCrash((What, Cause, Made) => {
     Analytics.Crashed(What, Cause, Made && { seed: Made.seed, ivan: Made.ivan, keys: Made.keys });
@@ -112,6 +107,17 @@ if(IVAN_POSTHOG_KEY) {
 
   Saves.OnOpen(Analytics.Opened);
 
-  if(Analytics.Install(MakeAnalyticsClient))
+  if(Analytics.Install(MakeAnalyticsClient)) {
     Loaded.push('analytics');
+    if(MapAvailable())
+      MapTimings = ObserveMap(Analytics.MapRendered);
+  }
 }
+
+const Probe = globalThis.ivanMapCompare = MapCompare.Install();
+globalThis.ivanMapView = MapView.Start(View => {
+  globalThis.ivanMapView = View;
+  globalThis.ivanMapCompare = { ...View.stream, stats: Probe.stats };
+}, Runtime => {
+  globalThis.ivanMapCompare = MapCompare.Install(Runtime);
+}, IVAN_POSTHOG_KEY ? MapTimings : undefined);
