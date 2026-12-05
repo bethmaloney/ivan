@@ -4127,3 +4127,13 @@ were regenerated from eight consistent runs with the original inputs. `noncombat
 `HitIndicator` / `RotateTimesPerSquare` combinations. All four end at `grng` 60,461 and
 produce four different frame traces, so the comparison does not pass by ignoring the options.
 The same check on the old binary failed despite that binary matching every old golden.
+
+The corrected `autoplay-2000` also exposed a wizard-overlay difference at frame 913. At tick
+10,312, the previous and current forms had different character IDs (4,346 and 4,384), but
+WASM reused the old address and native did not. The wizard autoplayer now keys the form
+change on character ID so the route overlay resets on both targets.
+
+The browser map comparison still sweeps the entire replay. Its three-frame controls move
+from render 3,814 (the corrected replay ends at 3,787) to 3,776–3,778 on a new crop.
+The exact, unlit and discard-map runs still exercise priority writes, lighting differences
+and retained nonzero pixels, respectively.
