@@ -338,7 +338,7 @@ int iosystem::Menu(std::vector<bitmap*> vBackGround, v2 Pos,
         mouseclick mc = globalwindowhandler::GetLastMouseEvent();
         if(mc.IsMotion)
         {
-          v2 MPos = mc.pos / graphics::GetScale();
+          v2 MPos = mc.pos;
           int yzero = Pos.Y - CountChars('\r', sMS) * 25;
           if(MPos.Y > yzero && MPos.Y < yzero + 50 * CountChars('\r', sMS))
             iSelected = (MPos.Y - yzero) / 50;

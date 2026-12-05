@@ -15,6 +15,8 @@
 
 #include "typedef.h"
 
+struct mouseclick;
+
 /*
  * Differential test harness: deterministic input record/replay, per frame
  * hashing of the double buffer, RNG call counting and screen capture.
@@ -82,8 +84,8 @@ namespace harness
 
   inline truth IsHeadless() { return Headless; }
 
-  void RecordKey(int);
-  truth NextReplayKey(int&);
+  void RecordKey(int, const mouseclick* = nullptr);
+  truth NextReplayKey(int&, mouseclick&);
 
   /*
    * Two traces, because they die at different times.

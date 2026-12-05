@@ -45,10 +45,11 @@ have found.
 
 ## Where it stands
 
-**Seam 1 is open and proven on all three committed corpora.** The WASM build runs headless under bare
-node, and on every corpus a native replay and a WASM replay produce byte-identical frame traces, text
-logs, screenshots, world maps and level files. The `.sav` differs by one byte — `GetTimeSpent`, a
-wall-clock second boundary that no determinism work removes.
+**Seam 1 is open and proven on the three original keyboard corpora and the browser pointer
+corpus.** The WASM build runs headless under bare node, and native and WASM replays agree on the
+traces, text logs and screenshots. On the original three, the world maps and level files were
+also byte-identical. The `.sav` differed by one byte — `GetTimeSpent`, a wall-clock second
+boundary that no determinism work removes.
 
 **The game is playable in a browser**, which is a second host for the same WASM core and not progress
 on seam 1. The browser build has never been compared against a golden and is not an oracle:
@@ -176,7 +177,7 @@ click on one of the two buttons hands focus back.
 |---|---|---|
 | 1 | keyboard on the page | **landed** (§11) |
 | 2 | pointer on the page | implemented (§11.6) |
-| 3 | record the pointer: a payload beside `K … 544`, first mouse corpus | edits `harness.cpp`; wants the frame hash still alive, so before graphics phase C |
+| 3 | record the pointer and replay the first mouse corpus | implemented (§11.7) |
 | 4 | better mouse controls: hover to look, context actions; then squares instead of pixels (needs phase C) and DOM menus (phase E) | after 2 and 3 |
 | 5 | SDL out of browser input: a neutral key type for the four `SDL_Keycode` leaks, `SDL_GetTicks`/`SDL_Delay` replaced | `SDL_Init` itself waits for phase C |
 
@@ -299,20 +300,20 @@ repeatedly, which is what `tools/web/serve.py` is for.
 
 ## Testing
 
-The oracle is three committed recordings with golden traces, text logs and screenshots —
-`tools/corpora/README.md` has the table, the check values and how to regenerate them. Four scripts
-answer four different questions and you want all of them:
+The oracle is three keyboard recordings and one browser pointer recording with golden traces and
+text logs. `tools/corpora/README.md` has the inputs, the checks and how to regenerate the goldens.
+Four scripts answer four different questions:
 
 - **`verify-corpora.sh`** compares a build against the committed goldens: *did this build change?*
 - **`compare-targets.sh`** replays each corpus on native and WASM and compares them against each
   other: *do these two builds agree?* It asks that of the pixels and of the draw list separately and
   fails if the two answers differ (§10.7); when the list differs it prints the first differing
   command.
-- **`compare-configs.sh`** replays each corpus at every `DungeonGfxScale` and several window sizes
+- **`compare-configs.sh`** replays keyboard corpora at every `DungeonGfxScale` and several window sizes
   on one build and compares the game-stream draw count: *does one build agree with itself when the
   player configured it differently?* It is the newest and the narrowest — one integer per corpus,
   two config axes swept as a star — and §6.10a is the honest account of its reach.
-- **`fuzz-visual.sh`** replays each corpus varying only `--visual-seed` and compares the game trace:
+- **`fuzz-visual.sh`** replays keyboard corpora varying only `--visual-seed` and compares the game trace:
   *does anything the game draws decide anything the game keeps?* It and `compare-configs.sh` cover
   different mistakes and neither contains the other — the sweep sees a *game*-generator draw behind a
   visibility test, this sees a *presentation*-generator value reaching game state, and a
@@ -326,7 +327,7 @@ determinism test in this repo. The third asks about the *player's* configuration
 build's, and it found a bug the other two could not express: until §6.10 every run in the tree shared
 one window size, so nothing could see that the zoom level was moving the game's random stream.
 
-A fourth recording, `tools/corpora/effects/beams.rec`, sits under `effects/` with **no golden and
+Another recording, `tools/corpora/effects/beams.rec`, sits under `effects/` with **no golden and
 deliberately no way to acquire one** — it exists so `compare-configs.sh` has a corpus that casts
 something, and its animation is *meant* to differ between zoom levels. It is outside the other two
 scripts' globs, which is what §6.10b costs and records.
@@ -366,7 +367,7 @@ longer corpora were generated.
 ### CLI
 
 ```
---record   [file]     Record every key the game reads to file.
+--record   [file]     Record consumed keys and pointer events to file.
 --replay   [file]     Play back a recording instead of reading real input.
 --trace    [file]     Write the game's JSONL trace: one record per game step,
                       carrying the turn, the clock, the player, the creation
@@ -465,7 +466,7 @@ formatting or I/O.
 
 | File | Hook |
 |---|---|
-| `FeLib/Source/whandler.cpp` | record/replay at every `GetKey`/`ReadKey` return path; `IsHeadless()` guards `SDL_ShowWindow`. The browser target's page keyboard is below all of it (§11.1) |
+| `FeLib/Source/whandler.cpp` | record/replay at the `GetKey`/`ReadKey` delivery boundary; `IsHeadless()` guards `SDL_ShowWindow`. The browser keyboard and pointer queues sit below the harness (§11) |
 | `FeLib/Source/graphics.cpp` | `TraceFrame()` in all three `BlitDBToScreen` definitions; `IsHeadless()` guards `SDL_Init`'s video bit, the window, the renderer, the texture, `SetScale`, `SwitchMode` and the blit |
 | `FeLib/Source/femath.cpp` | `CountRand()` in `femath::Rand()`, `CountVisualRand()` in `visualrand::Rand()`; `Enter`/`LeaveSeedBracket()` in `SaveSeed`/`LoadSeed` |
 | `FeLib/Source/rawbit.cpp` | `RecordText()` in `Printf` and `PrintfUnshaded` |
@@ -482,17 +483,32 @@ makes `--headless` free, since nothing skipped has run yet.
 ```
 # IVAN differential harness recording
 # K <seq> <frame> <rng> <key>
-ivan-record 1 seed=999 ivan=0.59
+ivan-record 2 seed=999 ivan=0.59
 K 1 0 0 13	# enter
-# end keys=8
+K 2 0 0 544 152 296 0 0 1	# motion
+K 3 0 0 544 152 296 1 0 0	# left release
+# end keys=3
 ```
 
-`<seq>` is an integrity check — an out-of-sequence value is a hard failure, which catches edited or
-spliced recordings. `<frame>` and `<rng>` are debug context only; replay never waits on them. The
-`# end keys=N` trailer is **required**: it distinguishes a complete recording from one cut short at a
-line boundary, which is the shape a crash leaves. `RecordKey` flushes every key as it writes it, so a
-crashed session loses nothing but the trailer — which is what makes a browser crash report carry a
-deterministic reproduction (§9.6).
+Version 2 keeps the `K` line for keyboards. `544` (`KEY_MOUSE_EVENT`) adds
+`<x> <y> <button> <wheel-y> <motion>`. `x` and `y` are signed integer pixels in the game
+double buffer, not CSS pixels, device pixels or map tiles. Button numbers are the existing
+release codes (left 1, middle 2, right 3); `0` or `-1` means no button. Wheel steps are signed
+(up positive); `motion` is `1` for motion, `0` otherwise. Version 1 still replays as written;
+its payload-free `544` gets the old empty pointer event and a warning.
+
+`<seq>` counts delivery to the game, interleaving keys and pointer events on the same sequence.
+The recorder is downstream of queue priority, motion coalescing and type-ahead discard, not a
+log of DOM/SDL arrival times. `<frame>` and `<rng>` are debug context only. The required
+`# end keys=N` trailer counts both keyboard and pointer records. The recorder flushes each
+record, so a live snapshot or interrupted recording can be closed at its last complete record
+by adding the trailer with the matching count.
+
+Replay needs the same logical layout (e.g. game resolution and menu geometry), but not the
+same CSS scale, DPR, fullscreen state or `GraphicsScale`. It does not sample host input or
+recreate wall-clock pacing, dropped events, held buttons or continuous hover. `UpdateMouse`
+stays pinned during replay, so cosmetic hover and clicks that depend on the last *drawn*
+map-note highlight are not reproduced by the queued payload.
 
 Useful key codes: `ENTER`=13, `ESC`=27, `UP`=328, `DOWN`=336, `LEFT`=331, `RIGHT`=333, `HOME`/NW=327,
 `PGUP`/NE=329, `END`/SW=335, `PGDN`/SE=337, `>`=62, `?`=63, `S`=83, `` ` ``=96 (wizard mode), `~`=126

@@ -1,17 +1,16 @@
 # tools/corpora — the committed differential corpora
 
-Three recordings, their golden traces and golden text logs, and the scripts that
-replay and check them. This is the oracle PORTING.md is built around, in the one
-form that makes it an oracle: committed artifacts rather than instructions for
-regenerating some. A fourth recording lives under `effects/` and has no golden on
-purpose — see below.
+Three keyboard recordings and a browser pointer recording, their golden traces
+and golden text logs, and the scripts that replay and check them. This is the
+oracle PORTING.md is built around: committed artifacts, not instructions to
+regenerate them. The recording under `effects/` has no golden on purpose.
 
 ```bash
 tools/corpora/verify-corpora.sh            # 8 runs each, self-consistency + golden
 tools/corpora/verify-corpora.sh -n 1       # quick smoke test
 tools/corpora/verify-corpora.sh --update   # rewrite the goldens from this build
 
-tools/corpora/compare-targets.sh           # native vs WASM, all three corpora
+tools/corpora/compare-targets.sh           # native vs WASM, all golden corpora
 tools/corpora/compare-configs.sh           # one build at thirteen display configs
 tools/corpora/fuzz-visual.sh               # one build at six --visual-seed values
 ```
@@ -20,6 +19,18 @@ Four scripts, four questions: *did this build change?*, *do these two builds
 agree?*, *does one build agree with itself when the player configured it
 differently?*, *does anything the game draws decide anything the game keeps?*
 Only the first is in CI.
+
+`pointer/map-and-menu.rec` was captured by the keyed-safe Playwright test
+in `web/e2e/pointer.spec.ts`. At seed 999, a map click moves the player from
+`(7,13)` to `(8,13)`, a wheel step pages the command list to 2/2, and motion
+highlights **show weapon skills** before Enter invokes it. The game and state
+goldens pin the position; the text golden pins page 2 and the weapon-skill
+message. The test attaches the actual browser recording with only a trailer
+added at the chosen stopping point.
+
+The pointer fixture joins golden verification and native/WASM comparisons,
+but not the display-config sweep: its pixels are meaningful for the recorded
+800×600 logical layout, not a window with different menu geometry.
 
 Each run writes four traces. `game.jsonl` is sampled from `game::Run`'s loop, one
 record per step of the game, and carries no screen-derived quantity -- not even a

@@ -45,7 +45,7 @@ class globalwindowhandler
   static void ResumeKeyTimeout();
   static truth IsKeyTimeoutEnabled();
   static void SetKeyTimeout(int iTimeoutMillis,int iDefaultReturnedKey);
-  static mouseclick GetLastMouseEvent() { return LastMouseEvent; } // after GetKey() returns KEY_MOUSE_EVENT
+  static mouseclick GetLastMouseEvent() { return LastMouseEvent; } // double-buffer pixels, after KEY_MOUSE_EVENT
   static void SetPlayInBackground(truth b){playInBackground=b;}
   static float GetFPS(bool bInsta);
   static truth HasKeysOnBuffer();
@@ -57,7 +57,8 @@ class globalwindowhandler
   static truth WaitForKeyDown(){return WaitForKeyEvent(SDL_KEYDOWN);}
   static truth WaitForKeyUp  (){return WaitForKeyEvent(SDL_KEYUP  );}
   static v2 GetMouseLocation();
-  static bool IsMouseAtRect(v2, v2, bool = true, v2 = v2());
+  static bool IsMouseAtRect(v2, v2, bool = true);
+  static bool IsMouseAtRect(v2, v2, bool, v2);
   static truth IsLastSDLkeyEventWasKeyUp();
   static void InstallControlLoop(truth (*)());
   static void DeInstallControlLoop(truth (*)());

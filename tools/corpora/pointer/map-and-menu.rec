@@ -1,0 +1,20 @@
+# IVAN differential harness recording
+# K <seq> <frame> <rng> <key>
+# Key 544 appends <x> <y> <button> <wheel-y> <motion> in game pixels
+# <frame> and <rng> are debug context only, replay never waits for them
+# <frame> is the same count as "frame" in a --trace file, which omits a frame that repeats the one before it, so look for the last one not greater
+ivan-record 2 seed=999 ivan=0.59
+K 1 8 0 13	# KEY_ENTER
+K 2 16 0 13	# KEY_ENTER
+K 3 23 0 13	# KEY_ENTER
+K 4 30 0 13	# KEY_ENTER
+K 5 54 15296 331	# KEY_LEFT
+K 6 57 15296 328	# KEY_UP
+K 7 62 15296 62	# '>'
+K 8 77 22332 544 152 295 0 0 1	# KEY_MOUSE_EVENT
+K 9 82 22332 544 151 295 1 0 0	# KEY_MOUSE_EVENT
+K 10 89 23081 63	# '?'
+K 11 92 23081 544 151 295 0 -1 0	# KEY_MOUSE_EVENT
+K 12 94 23081 544 100 287 0 0 1	# KEY_MOUSE_EVENT
+K 13 99 23081 13	# KEY_ENTER
+# end keys=13

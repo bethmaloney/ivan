@@ -28,6 +28,12 @@ async function Player(page: Page): Promise<[number, number] | undefined> {
   });
 }
 
+async function CommandPage(page: Page): Promise<string | undefined> {
+  return page.evaluate(() =>
+    [...new TextDecoder().decode(globalThis.Module.FS?.readFile('/draw.log')).matchAll(/Page ([12])\/2/g)]
+      .at(-1)?.[1]);
+}
+
 test('release selects the main-menu row under a burst of motion', async ({ page }) => {
   await Boot(page, Query);
   const [Left, Top] = await Pixel(page, 400, 155);
@@ -102,10 +108,7 @@ for(const DPR of [1, 2]) {
 test('wheel pages the command list and middle-button release closes it', async ({ page }) => {
   await Boot(page, Query);
   await Press(page, [...Start, 'Shift+Slash']);
-  const LastPage = () => page.evaluate(() =>
-    [...new TextDecoder().decode(globalThis.Module.FS?.readFile('/draw.log')).matchAll(/Page ([12])\/2/g)]
-      .at(-1)?.[1]);
-  await expect.poll(LastPage).toBe('1');
+  await expect.poll(() => CommandPage(page)).toBe('1');
   await Move(page, 500, 450);
   const Before = (await Consumed(page)).length;
 
@@ -113,16 +116,50 @@ test('wheel pages the command list and middle-button release closes it', async (
   await WaitForPoll(page);
   expect((await Consumed(page)).slice(Before)).toEqual([]);
   await page.mouse.wheel(0, 60);
-  await expect.poll(LastPage).toBe('2');
+  await expect.poll(() => CommandPage(page)).toBe('2');
   expect((await Consumed(page)).slice(Before)).toEqual([MouseKey]);
 
   await page.mouse.wheel(0, -100);
-  await expect.poll(LastPage).toBe('1');
+  await expect.poll(() => CommandPage(page)).toBe('1');
   await page.mouse.click(...await Pixel(page, 500, 450), { button: 'middle' });
   await WaitForPoll(page);
   expect((await Consumed(page)).slice(Before)).toEqual([MouseKey, MouseKey, MouseKey]);
   await Press(page, ['ArrowRight']);
   await expect.poll(() => Player(page)).toEqual([8, 13]);
+});
+
+test('records a map click, a wheel page and motion-selected command in consumption order', async ({ page }, Info) => {
+  await Boot(page, Query);
+  await Press(page, Start);
+  await expect.poll(() => Player(page)).toEqual([7, 13]);
+
+  await Move(page, 152, 296);
+  await page.mouse.click(...await Pixel(page, 152, 296));
+  await expect.poll(() => Player(page)).toEqual([8, 13]);
+
+  await Press(page, ['Shift+Slash']);
+  await expect.poll(() => CommandPage(page)).toBe('1');
+  await WaitForPoll(page);
+  await page.mouse.wheel(0, 100);
+  await expect.poll(() => CommandPage(page)).toBe('2');
+  await Move(page, 100, 288);
+  await Press(page, ['Enter']);
+  await expect.poll(() => Drew(page, 'You are not experienced in any weapon skill yet!')).toBe(true);
+
+  const Text = await page.evaluate(() => globalThis.ivanHarness.text() ?? '');
+  const Events = [...Text.matchAll(/^K (\d+) \d+ \d+ (\d+)([^#\n]*)/gm)];
+  expect(Events.map((M) => Number(M[1]))).toEqual(Events.map((_, I) => I + 1));
+  const Tail = Events.slice(Start.length)
+    .map((M) => [Number(M[2]), ...M[3]!.trim().split(/\s+/).filter(Boolean).map(Number)]);
+  expect(Tail.map(([Key, , , ...Action]) => [Key, ...Action])).toEqual([
+    [MouseKey, 0, 0, 1], [MouseKey, 1, 0, 0], [63],
+    [MouseKey, 0, -1, 0], [MouseKey, 0, 0, 1], [13]
+  ]);
+  for(const [I, X, Y] of [[0, 152, 296], [1, 152, 296], [3, 152, 296], [4, 100, 288]] as const) {
+    expect(Math.abs(Tail[I]![1]! - X)).toBeLessThanOrEqual(1);
+    expect(Math.abs(Tail[I]![2]! - Y)).toBeLessThanOrEqual(1);
+  }
+  await Info.attach('pointer.rec', { body: Text + `# end keys=${Events.length}\n`, contentType: 'text/plain' });
 });
 
 test('an overlay and a release outside the canvas do not deliver game input', async ({ page }) => {

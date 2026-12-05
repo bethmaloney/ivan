@@ -42,7 +42,7 @@ FAILED=0
 
 rm -rf "$WORK"
 
-for rec in "$HERE"/*.rec; do
+for rec in "$HERE"/*.rec "$HERE"/pointer/*.rec; do
   name=$(basename "$rec" .rec)
   printf '%s: %d runs' "$name" "$RUNS"
 
@@ -73,7 +73,7 @@ for rec in "$HERE"/*.rec; do
               "draws.jsonl:$name.draws.jsonl" "state.jsonl:$name.state.jsonl" \
               "text.log:$name.text.log"; do
     produced=$WORK/$name/1/${pair%%:*}
-    golden=$HERE/${pair##*:}
+    golden=$(dirname "$rec")/${pair##*:}
     if [ "$UPDATE" -eq 1 ]; then
       cp "$produced" "$golden"
     elif [ ! -f "$golden" ]; then

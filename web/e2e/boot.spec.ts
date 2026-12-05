@@ -137,11 +137,11 @@ test('the query string reaches the game as argv', async ({ page }) => {
   expect(await page.evaluate(() => globalThis.ivanHarness.args()))
     .toEqual(['--seed', '999', '--record', '/session.rec']);
 
-  /* Written by harness.cpp:303 from the seed ParseArgs pinned, not echoed back
+  /* Written by harness.cpp from the seed ParseArgs pinned, not echoed back
      from the page. */
 
   expect(await page.evaluate(() => globalThis.ivanHarness.text()))
-    .toContain('ivan-record 1 seed=999');
+    .toContain('ivan-record 2 seed=999');
 });
 
 test('the first gesture releases the audio context', async ({ page }) => {

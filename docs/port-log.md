@@ -3938,5 +3938,26 @@ Measured in Chromium with both packaged builds at seed 999 (main `1ab7d5b`):
 | 30 distinct motion samples delivered in one browser task at the main menu | 26 `KEY_MOUSE_EVENT` returns | 1, at the last position |
 
 The motion count is an input reduction, not a frame-rate or latency benchmark. The Playwright tests
-check game effects as well as event count. Stage three still owns recording mouse payloads: the
-existing `K … 544` sentinel is not enough to replay a real click.
+check game effects as well as event count.
+
+### 11.7 Recording the pointer where the game reads it
+
+There are two reads, not one. `GetKey` gives menus and map commands the next queued event, with
+keys ahead of pointer events already waiting in the buffers. `UpdateMouse` samples the latest
+position and button state independently. The recorder writes the first path in delivery order,
+after discards, coalescing and pixel normalization. An explicit event at `(0,0)` no longer falls
+back to a live pointer sample via `IsMouseAtRect`. Replay restores the event before returning
+`KEY_MOUSE_EVENT` and still pins the second path. That excludes decorative hover and the map-note
+selection path that consults the last drawn highlight, and it does not solve timed key reads.
+
+Chromium at seed 999 produced the 13-event `pointer/map-and-menu.rec`. The first left release
+moves the player `(7,13)` → `(8,13)`. A key opens the command list, a wheel step goes to page 2,
+then motion targets **show weapon skills** and a key selects it. The browser test sees the
+position and the resulting weapon-skill message. We kept the browser rows as written, adding
+only the trailer to the live capture.
+
+Eight native replays matched the new frame, draw, game, state and text goldens; native/Node WASM
+also agreed on the final screenshot and text layer. The same replay under `GraphicsScale = 2`
+matched the traces and text log. This is parity for a fixed logical layout, not a claim that the
+browser and headless replay present every frame at the same time or that pixel targeting survives
+a change in layout.
