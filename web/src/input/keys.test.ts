@@ -142,6 +142,7 @@ test('Alt+Enter is the page\'s, and queues nothing', () => {
                   { keys: [], fullscreen: true });
   deepStrictEqual(Translate({ key: 'Enter', code: 'NumpadEnter', altKey: true }),
                   { keys: [], fullscreen: true });
+  strictEqual(Translate({ key: 'Enter', code: 'Enter', altKey: true }, true).fullscreen, true);
   strictEqual(Translate({ key: 'Enter', code: 'Enter' }).fullscreen, false);
 });
 

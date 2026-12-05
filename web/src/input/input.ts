@@ -1,17 +1,7 @@
-/*
- * The keyboard, delivered by the page. docs/port-log.md §11.
- *
- * Listens on the canvas, translates with keys.ts and queues ints. The game pulls
- * them: PollEvents drains next() through a synchronous EM_JS, so nothing here
- * ever calls into wasm, and a key waits in the queue for as long as the game
- * goes without polling.
- *
- * Listening on the canvas rather than on window is what keeps keys out of the
- * game while focus is on anything else, and keeps the game's keys from acting on
- * the page: an event this translates is cancelled, and nothing else is.
- */
+/* The canvas's key events, queued as ints for PollEvents to pull. Nothing here
+   calls into wasm. web/README.md and docs/port-log.md §11 have the rest. */
 
-import { Translate } from './keys.ts';
+import { Text, Translate } from './keys.ts';
 import type { Pressed } from './keys.ts';
 
 export const Focus = 1;
@@ -30,6 +20,7 @@ let Held = false;
 let Up = false;
 let Seen = false;
 let Asked = 0;
+let Dead: 'no' | 'armed' | 'composing' = 'no';
 let Focused: () => boolean = () => false;
 
 /* True when the event is the game's, which is when its default is cancelled. */
@@ -41,6 +32,25 @@ export function Down(E: Pressed, Apple = false): 'key' | 'fullscreen' | null {
   if(E.code === 'Escape')
     Held = true;
 
+  /* A dead key composes with the key after it, and only that key's keypress
+     says what came out: so it is left uncancelled for Composed() below. */
+
+  if(E.key === 'Dead') {
+    Dead = 'armed';
+    return null;
+  }
+
+  if(Dead === 'armed' && E.key.length === 1) {
+    Dead = 'composing';
+    return null;
+  }
+
+  /* Anything else ends it: Escape after a dead key composes nothing, and a
+     keypress that never came must not swallow the keys after it. */
+
+  if(!['Shift', 'Control', 'Alt', 'AltGraph', 'Meta'].includes(E.key))
+    Dead = 'no';
+
   const Got = Translate(E, Apple);
 
   for(const Each of Got.keys)
@@ -48,6 +58,23 @@ export function Down(E: Pressed, Apple = false): 'key' | 'fullscreen' | null {
       Queue.push(Each);
 
   return Got.fullscreen ? 'fullscreen' : Got.keys.length ? 'key' : null;
+}
+
+/* The keypress after a dead key: `^` then Space is `^`. Two characters when
+   the pair does not compose, of which this takes the first, as SDL's text did. */
+
+export function Composed(E: { key: string }): boolean {
+  if(Dead !== 'composing')
+    return false;
+
+  Dead = 'no';
+
+  const Typed = Text(E.key);
+
+  if(Typed && Queue.length < Limit)
+    Queue.push(Typed);
+
+  return Typed !== 0;
 }
 
 export function Released(E: { code: string }): void {
@@ -61,6 +88,7 @@ export function Released(E: { code: string }): void {
 
 export function Blurred(): void {
   Held = false;
+  Dead = 'no';
 }
 
 export const Api: IvanInput = {
@@ -99,6 +127,7 @@ export const Api: IvanInput = {
 export function Reset(): void {
   Queue.length = 0;
   Held = Up = Seen = false;
+  Dead = 'no';
   Asked = 0;
 }
 
@@ -134,6 +163,15 @@ export function Install(): boolean {
   Canvas.addEventListener('keydown', OnDown);
   Canvas.addEventListener('keyup', Released);
   Canvas.addEventListener('blur', Blurred);
+
+  /* The canvas stays the active element when the whole window loses focus. */
+
+  addEventListener('blur', Blurred);
+
+  Canvas.addEventListener('keypress', (E) => {
+    if(Composed(E))
+      E.preventDefault();
+  });
 
   /* A key pressed with nothing focused at all -- after a click on the page's
      margin -- is the game's: there is nothing else it could be for. */

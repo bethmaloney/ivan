@@ -3790,6 +3790,13 @@ to interrupt on purpose), the death screen's `READ_KEY` loop, Escape stopping au
 but Chromium. AltGr, a Mac's Option key and IME composition are unit-tested against what the DOM
 specifies, not against a keyboard.
 
+**Dead keys are the least certain of those.** On a German layout `^` is typed as the dead key and
+then Space, and `^`, `` ` `` and `~` are commands. SDL got the composed character from `keypress`,
+so after a `Dead` keydown the page leaves the next keydown alone and queues that keypress's
+character instead. The state machine is unit-tested; that a browser fires `keypress` with the
+composed character on a canvas, on every platform, is how SDL's port has always worked and has not
+been tried here with a real layout.
+
 ### 11.3 A live game trace is a thinner sampling of the same states
 
 The corpus test could not compare `game.jsonl` byte for byte: the browser wrote 19 records where

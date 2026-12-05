@@ -7,7 +7,7 @@
 
 import { test, beforeEach } from 'node:test';
 import { deepStrictEqual, strictEqual } from 'node:assert';
-import { Api, Blurred, Down, EscapeHeld, KeyDownSeen, LastWasKeyUp, Released, Reset } from './input.ts';
+import { Api, Blurred, Composed, Down, EscapeHeld, KeyDownSeen, LastWasKeyUp, Released, Reset } from './input.ts';
 import { Ctrl, Key } from './keys.ts';
 
 beforeEach(Reset);
@@ -98,6 +98,45 @@ test('or until focus leaves, taking the keyup with it', () => {
   Blurred();
 
   strictEqual(Api.state() & EscapeHeld, 0);
+});
+
+/* German: `^` is a dead key, and `^` then Space is how the character is typed. */
+
+test('a dead key delivers what it composed, once', () => {
+  strictEqual(Down({ key: 'Dead', code: 'Backquote' }), null);
+  strictEqual(Down({ key: ' ', code: 'Space' }), null);
+  strictEqual(Composed({ key: '^' }), true);
+
+  deepStrictEqual(Drain(), [0x5E]);
+});
+
+test('and nothing when what it composed is not ASCII', () => {
+  Down({ key: 'Dead', code: 'Backquote' });
+  Down({ key: 'e', code: 'KeyE' });
+  strictEqual(Composed({ key: '\u00ea' }), false);
+
+  deepStrictEqual(Drain(), []);
+
+  strictEqual(Down({ key: 'e', code: 'KeyE' }), 'key');
+  deepStrictEqual(Drain(), [0x65]);
+});
+
+test('a dead key that composes nothing does not swallow what follows', () => {
+  Down({ key: 'Dead', code: 'Backquote' });
+  strictEqual(Down({ key: 'Escape', code: 'Escape' }), 'key');
+  strictEqual(Down({ key: 'a', code: 'KeyA' }), 'key');
+
+  Down({ key: 'Dead', code: 'Backquote' });
+  Down({ key: 'Shift', code: 'ShiftLeft', shiftKey: true });
+  Down({ key: 'x', code: 'KeyX' });
+  strictEqual(Down({ key: 'b', code: 'KeyB' }), 'key');
+
+  deepStrictEqual(Drain(), [0x1B, 0x61, 0x62]);
+});
+
+test('a keypress with no dead key before it is not text', () => {
+  strictEqual(Composed({ key: 'a' }), false);
+  deepStrictEqual(Drain(), []);
 });
 
 test('the last event was a keyup until the next keydown', () => {

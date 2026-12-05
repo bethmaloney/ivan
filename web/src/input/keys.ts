@@ -1,14 +1,5 @@
-/*
- * A DOM key event, as the ints the game reads. docs/port-log.md §11.
- *
- * The values are the ones globalwindowhandler::GetKey returns and a recording
- * holds, so a browser session still replays natively. The rules are
- * ProcessKeyDownMessage's (FeLib/Source/whandler.cpp), applied in its order, and
- * keys.test.ts checks the constants against felibdef.h rather than against this
- * file.
- *
- * Pure on purpose: no document, no listener, nothing but the event's fields.
- */
+/* A DOM key event as the ints GetKey returns, by ProcessKeyDownMessage's rules
+   in its order. web/README.md and docs/port-log.md §11 have the rest. */
 
 export const Key = {
   BackSpace: 0x08,
@@ -91,7 +82,7 @@ const Chords: Record<string, number> = {
 
 /* What SDL_TEXTINPUT carried, of which GetKey kept only ASCII. */
 
-function Text(Value: string): number {
+export function Text(Value: string): number {
   if(Value.length !== 1)
     return 0;
 
@@ -112,7 +103,7 @@ export function Translate(E: Pressed, Apple = false): Translated {
 
   /* Windows reports AltGr as Ctrl+Alt, so it has to be asked about first. */
 
-  if(AltGraph || (Apple && E.altKey && !E.ctrlKey)) {
+  if(AltGraph || (Apple && E.altKey && !E.ctrlKey && E.key !== 'Enter')) {
     const Typed = Text(E.key);
 
     return Typed ? Keys(Typed) : Nothing;
