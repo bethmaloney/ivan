@@ -2,8 +2,8 @@
 
 A fork of [Attnam/ivan](https://github.com/Attnam/ivan) that turns IVAN into a browser game, live at
 [playivan.pages.dev](https://playivan.pages.dev). This is the reference: the seams the port is built
-around, the harness that proves it, and where the work stands. Commands are in `CLAUDE.md`; what each
-finding was and how it was found is in `docs/port-log.md`.
+around, the harness that proves it, and where the work stands. Commands are in [AGENTS.md](AGENTS.md);
+what each finding was and how it was found is in `docs/port-log.md`.
 
 ## The shape of the port
 
@@ -207,7 +207,7 @@ the present away, whoever lands second puts an explicit yield where it was.
 ## Builds
 
 Three targets, three build directories, all needing `-DWIZARD=ON -DPORTABLE_BUILD=ON`. Commands in
-`CLAUDE.md`.
+[AGENTS.md](AGENTS.md).
 
 | dir | what it is for |
 |---|---|

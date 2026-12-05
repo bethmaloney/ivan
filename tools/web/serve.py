@@ -150,7 +150,7 @@ def main():
     root = sys.argv[2] if len(sys.argv) > 2 else os.path.join(repo, "build-web", "Main")
 
     if not os.path.isdir(root):
-        sys.exit("no such directory: %s\nBuild it first (CLAUDE.md)." % root)
+        sys.exit("no such directory: %s\nBuild it first (AGENTS.md)." % root)
 
     print("serving %s on http://localhost:%d/ivan.html" % (root, port))
 
