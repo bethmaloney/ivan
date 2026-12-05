@@ -242,13 +242,13 @@ function FastRows(X: number, Y: number, [SW, SH]: Point, [TW, TH]: Point): Regio
   return Regions;
 }
 
-function Setup(GL: WebGL2RenderingContext) {
+export function Link(GL: WebGL2RenderingContext, Code: string) {
   const Program = GL.createProgram();
   Require(Program, 'could not allocate WebGL2 program');
-  for(const [Type, Code] of [[GL.VERTEX_SHADER, Vertex], [GL.FRAGMENT_SHADER, Fragment]] as const) {
+  for(const [Type, Source] of [[GL.VERTEX_SHADER, Vertex], [GL.FRAGMENT_SHADER, Code]] as const) {
     const Shader = GL.createShader(Type);
     Require(Shader, 'could not allocate WebGL2 shader');
-    GL.shaderSource(Shader, Code);
+    GL.shaderSource(Shader, Source);
     GL.compileShader(Shader);
     Require(GL.getShaderParameter(Shader, GL.COMPILE_STATUS), GL.getShaderInfoLog(Shader) ?? 'shader compilation failed');
     GL.attachShader(Program, Shader);
@@ -256,12 +256,7 @@ function Setup(GL: WebGL2RenderingContext) {
   }
   GL.linkProgram(Program);
   Require(GL.getProgramParameter(Program, GL.LINK_STATUS), GL.getProgramInfoLog(Program) ?? 'shader link failed');
-  GL.useProgram(Program);
-  GL.bindVertexArray(GL.createVertexArray());
-  GL.disable(GL.BLEND);
-  GL.disable(GL.DITHER);
-  return Object.fromEntries(Uniforms.map(Name => [Name, GL.getUniformLocation(Program, Name)])) as
-    Record<typeof Uniforms[number], WebGLUniformLocation | null>;
+  return Program;
 }
 
 function Texture(GL: WebGL2RenderingContext, Size: Point, Data?: Uint16Array): WebGLTexture {
@@ -318,23 +313,40 @@ function Upload(GL: WebGL2RenderingContext, D: Draw, [SX, SY, W, H]: Rect,
   return Texture(GL, [W, H], Data);
 }
 
+export interface Timings {
+  upload: number;
+  submit: number;
+}
+
 export class Renderer {
   readonly driver: string;
-  private readonly gl: WebGL2RenderingContext;
-  private readonly uniforms: ReturnType<typeof Setup>;
+  readonly gl: WebGL2RenderingContext;
+  private readonly program: WebGLProgram;
+  private readonly uniforms: Record<typeof Uniforms[number], WebGLUniformLocation | null>;
   private readonly map: Target;
   private readonly tile: Target;
   private readonly dummy: WebGLTexture;
   private readonly control: Control;
+  private readonly timings: Timings | undefined;
 
-  constructor(MapSize: Point, TileSize: Point, TilePriority: boolean, Mode: Control) {
-    Require(typeof OffscreenCanvas !== 'undefined', 'OffscreenCanvas unavailable');
-    const GL = new OffscreenCanvas(1, 1).getContext('webgl2', { antialias: false, depth: false, stencil: false });
-    Require(GL, 'offscreen WebGL2 unavailable');
+  constructor(MapSize: Point, TileSize: Point, TilePriority: boolean, Mode: Control,
+              Canvas?: HTMLCanvasElement, Profile?: Timings) {
+    Require(Canvas || typeof OffscreenCanvas !== 'undefined', 'OffscreenCanvas unavailable');
+    const GL = (Canvas ?? new OffscreenCanvas(1, 1)).getContext('webgl2', {
+      alpha: true, antialias: false, depth: false, stencil: false
+    });
+    Require(GL, Canvas ? 'WebGL2 unavailable' : 'offscreen WebGL2 unavailable');
     this.gl = GL;
     this.control = Mode;
+    this.timings = Profile;
     try {
-      this.uniforms = Setup(GL);
+      const Program = this.program = Link(GL, Fragment);
+      GL.useProgram(Program);
+      GL.bindVertexArray(GL.createVertexArray());
+      GL.disable(GL.BLEND);
+      GL.disable(GL.DITHER);
+      this.uniforms = Object.fromEntries(Uniforms.map(Name => [Name, GL.getUniformLocation(Program, Name)])) as
+        Record<typeof Uniforms[number], WebGLUniformLocation | null>;
       this.map = MakeTarget(GL, MapSize, false);
       this.tile = MakeTarget(GL, TileSize, TilePriority);
       this.dummy = Texture(GL, [1, 1]);
@@ -367,6 +379,7 @@ export class Renderer {
   }
 
   draw(D: Draw, Heap: Uint8Array): Rect | null {
+    const Start = this.timings ? performance.now() : 0;
     const GL = this.gl, U = this.uniforms;
     const Target = D.dest === 1 ? this.map : D.dest === 2 ? this.tile : null;
     const Source = D.source === 1 ? this.map : D.source === 2 ? this.tile : null;
@@ -447,6 +460,7 @@ export class Renderer {
     GL.activeTexture(GL.TEXTURE0);
     // External pixels are uploaded at each command's flush, never cached by address.
     const Tex = !Source && UploadBox ? Upload(GL, D, UploadBox, F, Heap) : null;
+    const Uploaded = this.timings ? performance.now() : 0;
     GL.bindTexture(GL.TEXTURE_2D, Source?.state.texture ?? Tex ?? this.dummy);
     GL.activeTexture(GL.TEXTURE1);
     GL.bindTexture(GL.TEXTURE_2D, Target.state.texture);
@@ -481,7 +495,16 @@ export class Renderer {
     }
     if(Tex)
       GL.deleteTexture(Tex);
+    if(this.timings) {
+      this.timings.upload += Tex ? Uploaded - Start : 0;
+      this.timings.submit += performance.now() - (Tex ? Uploaded : Start);
+    }
     return Target === this.map && Kind !== 1 ? [Left, Top, Right - Left, Bottom - Top] : null;
+  }
+
+  compose(Draw: (Map: WebGLTexture) => void): void {
+    Draw(this.map.state.texture);
+    this.gl.useProgram(this.program);
   }
 
   read(Crop: Rect): Uint16Array {

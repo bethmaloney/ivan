@@ -145,6 +145,7 @@ void rawbitmap::MaskedBlit(bitmap* Bitmap, v2 Src, v2 Dest, v2 Border, packcol16
                    Size.X, Size.Y, Bitmap->GetSize().X, Bitmap->GetSize().Y))
     return;
 
+  mapview::Cover(Bitmap, Dest.X, Dest.Y, Border.X, Border.Y);
   paletteindex* Buffer = &PaletteBuffer[Src.Y][Src.X];
   packcol16* DestBuffer = &Bitmap->GetImage()[Dest.Y][Dest.X];
   int BitmapXSize = Bitmap->GetSize().X;

@@ -2871,7 +2871,7 @@ void character::AutoPlayAIDebugDrawSquareRect(v2 v2SqrPos, col16 color, int iPri
       harness::CapturingText = TraceText;
       const blitdata Label = { DOUBLE_BUFFER, { 0, 0 }, v2ScrPos + v2(1, 5),
           Ink.GetSize(), { 0 }, TRANSPARENT_COLOR, 0 };
-      mapcompare::Backing("mask", &Ink, Label);
+      mapcompare::Backing("mask", &Ink, Label, true);
     }
 #endif
 

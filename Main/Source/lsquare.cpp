@@ -1183,11 +1183,12 @@ void lsquare::DrawParticles(long Color, truth DrawHere)
   {
     cint X = VRAND() % 14;
     cint Y = VRAND() % 14;
-    DOUBLE_BUFFER->PutPixel(Pos + v2(1 + X, 1 + Y), Color);
 #ifdef IVAN_WASM_BROWSER
     if(Track)
       Points[c] = v2(1 + X, 1 + Y);
+    mapview::MapWrite MapWrite;
 #endif
+    DOUBLE_BUFFER->PutPixel(Pos + v2(1 + X, 1 + Y), Color);
   }
 
 #ifdef IVAN_WASM_BROWSER
@@ -1459,8 +1460,11 @@ v2 lsquare::DrawLightning(v2 StartPos, long Color, int Direction, truth DrawHere
                  0 };
 
   B.Dest = game::CalculateScreenCoordinates(GetPos());
-  Empty.NormalMaskedBlit(B);
 #ifdef IVAN_WASM_BROWSER
+  {
+    mapview::MapWrite MapWrite;
+    Empty.NormalMaskedBlit(B);
+  }
   if(mapcompare::TrackingBacking(DOUBLE_BUFFER))
   {
     v2 Points[TILE_SIZE * TILE_SIZE];
@@ -1471,6 +1475,8 @@ v2 lsquare::DrawLightning(v2 StartPos, long Color, int Direction, truth DrawHere
           Points[Count++] = v2(x, y);
     mapcompare::Effect("lightning", B.Dest, Points, Count, Color);
   }
+#else
+  Empty.NormalMaskedBlit(B);
 #endif
   Flags |= STRONG_NEW_DRAW_REQUEST;
 

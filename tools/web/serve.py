@@ -33,10 +33,11 @@ import sys
 http.server.SimpleHTTPRequestHandler.extensions_map['.wasm'] = 'application/wasm'
 http.server.SimpleHTTPRequestHandler.extensions_map['.data'] = 'application/octet-stream'
 http.server.SimpleHTTPRequestHandler.extensions_map['.ogg'] = 'audio/ogg'
+http.server.SimpleHTTPRequestHandler.extensions_map['.mjs'] = 'text/javascript'
 
 RANGE = re.compile(r'^bytes=(\d*)-(\d*)$')
 
-NO_CACHE = ('.html', '.js', '.json')
+NO_CACHE = ('.html', '.js', '.mjs', '.json')
 
 
 class Slice:

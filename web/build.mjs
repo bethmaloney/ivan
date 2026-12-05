@@ -3,7 +3,7 @@
  *
  *   node build.mjs [--outdir <dir>] [--watch] [--dev]
  *
- * One IIFE, loaded by the shell with an ordinary <script> before emcc's own
+ * The core IIFE is loaded by the shell with an ordinary <script> before emcc's own
  * script tag. It is deliberately *not* an emcc --pre-js any more: the four
  * files this replaces were link inputs, so every edit to one of them cost a
  * full relink and CMake could only see them through a hand-maintained
@@ -111,12 +111,20 @@ const Options = {
   plugins: PosthogKey ? [] : [NoAnalytics]
 };
 
+/** @type {import('esbuild').BuildOptions} */
+const MapView = {
+  ...Options,
+  entryPoints: [join(Here, 'src', 'mapcompare', 'view.ts')],
+  outfile: join(OutDir, 'ivan-map-view.mjs'),
+  format: 'esm'
+};
+
 mkdirSync(OutDir, { recursive: true });
 
 if(Watch) {
-  const Context = await esbuild.context(Options);
-  await Context.watch();
+  const Contexts = await Promise.all([Options, MapView].map(Options => esbuild.context(Options)));
+  await Promise.all(Contexts.map(Context => Context.watch()));
   console.log('watching ' + join(Here, 'src'));
 } else {
-  await esbuild.build(Options);
+  await Promise.all([esbuild.build(Options), esbuild.build(MapView)]);
 }

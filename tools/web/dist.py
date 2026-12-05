@@ -18,6 +18,7 @@ The layout it writes, and why it is this shape:
         index.html        the game page -- emcc's ivan.html, renamed
         ivan.js  ivan.wasm  ivan.data
         ivan-page.js      the page's own JavaScript, bundled from web/
+        ivan-map-view.mjs the optional visible WebGL renderer, loaded on demand
         Sound/*.wav       fetched on demand by web/src/audio/sfx.ts
         Music/*.ogg       streamed by web/src/audio/music.ts, plus stems.json
 
@@ -64,7 +65,7 @@ SITE = os.path.join(HERE, "site")
 # page whose bundle is missing loads, draws, and is silently missing everything
 # web/ owns.
 BUILD_FILES = ["ivan.html", "ivan.js", "ivan.wasm", "ivan.data",
-               "ivan-page.js", "ivan-page.js.map"]
+               "ivan-page.js", "ivan-page.js.map", "ivan-map-view.mjs", "ivan-map-view.mjs.map"]
 
 # Cloudflare Pages. No COOP/COEP here on purpose: those are needed for
 # SharedArrayBuffer, this build has no pthreads and does not use it, and
@@ -91,6 +92,9 @@ HEADERS = """\
   Cache-Control: no-cache
 
 /play/ivan-page.js
+  Cache-Control: no-cache
+
+/play/ivan-map-view.mjs
   Cache-Control: no-cache
 
 /play/ivan.wasm
@@ -285,7 +289,7 @@ def main():
 
     core = sum(os.path.getsize(os.path.join(play, n))
                for n in ["index.html", "ivan.js", "ivan.wasm", "ivan.data",
-                         "ivan-page.js"])
+                         "ivan-page.js", "ivan-map-view.mjs"])
 
     print("%-22s %s" % ("landing page", megs(os.path.getsize(os.path.join(out, "index.html")))))
     print("%-22s %s  (%d files)" % ("fonts", megs(tree_size(os.path.join(out, "fonts"))), fonts))

@@ -18,6 +18,7 @@ import * as PlayerHUD from './ui/player-hud.ts';
 import * as Input from './input/input.ts';
 import * as MapCompare from './mapcompare/compare.ts';
 import * as MessageLog from './ui/message-log.ts';
+import * as MapView from './mapcompare/start.ts';
 import * as Analytics from './analytics/analytics.ts';
 import { Make as MakeAnalyticsClient } from './analytics/client.ts';
 
@@ -92,8 +93,14 @@ globalThis.ivanInput = Input.Api;
 if(Input.Install())
   Loaded.push('input');
 
-globalThis.ivanMapCompare = MapCompare.Install();
 globalThis.ivanMessageLog = MessageLog.Install();
+const Probe = globalThis.ivanMapCompare = MapCompare.Install();
+globalThis.ivanMapView = MapView.Start(View => {
+  globalThis.ivanMapView = View;
+  globalThis.ivanMapCompare = { ...View.stream, stats: Probe.stats };
+}, Runtime => {
+  globalThis.ivanMapCompare = MapCompare.Install(Runtime);
+});
 
 /* Off by default, unlike every module above: in the list only when the bundle
    was built with IVAN_POSTHOG_KEY. */

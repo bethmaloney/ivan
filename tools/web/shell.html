@@ -140,6 +140,26 @@ button:hover {
   border-color: var(--ash);
 }
 
+.map-toggle[aria-pressed="true"] { color: var(--torch); }
+
+.map-status {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 0.7rem/1.35 'IBM Plex Mono', monospace;
+  color: var(--ash);
+}
+
+@media (max-width: 40rem) {
+  .bar { gap: 0.5rem; }
+  .tools { gap: 0.3rem; }
+  .tools button { padding-inline: 0.35rem; }
+}
+
 /* ---- the notice strip --------------------------------------------------
    Only ever says that saving is not working, which is a thing a player has to
    be told while there is still time to do something about it. Under the bar
@@ -272,6 +292,16 @@ button:hover {
 .message-row > span { display: block; width: max-content; transform-origin: left; }
 .message-clock { font-family: 'IBM Plex Mono', monospace; }
 
+.map-view {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
 /* ---- loading ----------------------------------------------------------- */
 
 .veil, .fault {
@@ -399,8 +429,10 @@ button:hover {
 
 <header class="bar">
   <a class="mark" href="/">IVAN</a>
+  <p class="map-status" id="webgl-status" role="status">WebGL off · SDL</p>
   <div class="tools">
     <button id="mute" type="button" aria-pressed="false">Mute</button>
+    <button class="map-toggle" id="webgl-map" type="button" aria-pressed="false" aria-describedby="webgl-status">WebGL</button>
     <button id="full" type="button">Fullscreen</button>
   </div>
 </header>
