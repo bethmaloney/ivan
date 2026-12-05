@@ -1,12 +1,12 @@
 /*
  * What the wasm side calls on the page, declared once.
  *
- * These are not types the compiler can check across the boundary: an EM_JS body
- * is a string of JavaScript pasted into ivan.js, so `Music.setVolume(Level)`
+ * These are not types the compiler can check across the boundary: EM_JS and
+ * EM_ASYNC_JS paste JavaScript into ivan.js, so `Music.setVolume(Level)`
  * resolving to nothing is a silent no-op at runtime rather than any kind of
  * error -- and the corpora cannot see it, because a headless replay makes no
- * sound. contract.test.ts parses the EM_JS blocks out of the C++ and checks them
- * against this in both directions, so a call that is not declared fails and a
+ * sound. contract.test.ts parses the bridge blocks out of the C++ and checks
+ * them against this in both directions, so a call that is not declared fails and a
  * declaration nothing calls any more fails too.
  *
  * The C++ side is the authority on the names. When it changes, this changes.
@@ -27,6 +27,11 @@ export const Bridges: Record<string, Bridge> = {
   ivanMusic: {
     source: 'audio/audio.cpp',
     methods: ['setPlaylist', 'setPlaying', 'setVolume', 'setIntensity', 'currentIndex']
+  },
+
+  ivanSaves: {
+    source: 'FeLib/Source/save.cpp',
+    methods: ['stats', 'flush']
   },
 
   /* The one bridge the game reads from rather than talks to. Still wasm calling

@@ -25,6 +25,28 @@
 
 #include "dbgmsgproj.h"
 
+#ifdef IVAN_WASM_BROWSER
+#include <emscripten.h>
+
+EM_ASYNC_JS(void, IvanFlushUserDataBeforeExit, (), {
+  const Saves = globalThis.ivanSaves;
+  if(!Saves)
+    return;
+
+  const State = Saves.stats();
+  if(State.syncing || State.dirty)
+    await Saves.flush();
+});
+#endif
+
+void FlushUserDataBeforeExit()
+{
+#ifdef IVAN_WASM_BROWSER
+  // Emscripten closes IDBFS on exit, including connections between sync transactions.
+  IvanFlushUserDataBeforeExit();
+#endif
+}
+
 /* Off in a browser, where every save file is copied into IndexedDB and a .bkp
    doubles what a run costs to keep. The .tmp below still covers a crash during
    a write, which is the case the comment in the constructor calls the useful

@@ -696,6 +696,11 @@ success.
 
 ### When saves do not persist
 
+The game's **Quit** and the end of a replay wait for pending writes before
+Emscripten closes the IndexedDB connection. Closing the browser tab is different:
+hiding the page skips the debounce, but the browser can still tear it down
+before an asynchronous write commits.
+
 In the order worth checking:
 
 1. **`ivanSaves.stats().readOnly` is true.** Three things set it, and all three

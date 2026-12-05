@@ -34,6 +34,7 @@
 #include "whandler.h"
 #include "hscore.h"
 #include "graphics.h"
+#include "save.h"
 #include "harness.h"
 #include "script.h"
 #include "specialkeys.h"
@@ -269,6 +270,7 @@ int main(int argc, char** argv)
   msgsystem::DeInit();
   playerhud::DeInit();
   harness::Shutdown();
+  FlushUserDataBeforeExit();
 
   return 0;
 }

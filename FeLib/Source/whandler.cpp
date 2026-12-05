@@ -22,6 +22,7 @@
 #include "festring.h"
 #include "harness.h"
 #include "rawbit.h"
+#include "save.h"
 #include "whandler.h"
 
 #include "dbgmsgproj.h"
@@ -169,6 +170,7 @@ static int ReplayKey(mouseclick& Mouse)
   if(!harness::NextReplayKey(Key, Mouse))
   {
     harness::Shutdown();
+    FlushUserDataBeforeExit();
     exit(0);
   }
 
@@ -958,7 +960,13 @@ void globalwindowhandler::ProcessMessage(SDL_Event* Event)
 
    case SDL_QUIT:
     if(!QuitMessageHandler || QuitMessageHandler())
+    {
+#ifdef IVAN_WASM_BROWSER
+      harness::Shutdown();
+      FlushUserDataBeforeExit();
+#endif
       exit(0);
+    }
     return;
 
 #ifndef IVAN_WASM_BROWSER

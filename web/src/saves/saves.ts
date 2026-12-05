@@ -35,9 +35,8 @@ const Mount = '/ivan';
 
 const Temp = '.tmp';
 
-/* Long enough to let a burst of writes finish, short enough that the gap
-   between "the game saved" and "the browser has it" is not a window a player
-   could close the tab in. A level change writes two save sets seconds apart
+/* Long enough to let a burst of writes finish without leaving saves pending
+   longer than necessary. A level change writes two save sets seconds apart
    and gets two syncs, which is correct rather than wasteful -- the first one
    is a save worth keeping on its own. */
 
