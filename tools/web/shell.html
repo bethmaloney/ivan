@@ -305,7 +305,7 @@ button:hover {
 .game-modal {
   box-sizing: border-box;
   width: min(50rem, 92vw);
-  height: min(42rem, 86dvh);
+  max-height: min(42rem, 86dvh);
   padding: clamp(.75rem, 3vw, 1.5rem);
   border: 1px solid var(--char);
   color: #eee1cb;
@@ -325,6 +325,7 @@ button:hover {
 .game-modal input { align-self: start; max-width: 100%; }
 .history-rows {
   flex: 1;
+  min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;

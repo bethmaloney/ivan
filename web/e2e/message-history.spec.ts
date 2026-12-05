@@ -4,9 +4,6 @@ import { expect, test } from './page.ts';
 test('history takes exclusive input, scrolls natively, and returns focus without replaying keys', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
   await Boot(page, '?seed=999&message-trace=/messages.jsonl');
-  await Press(page, [...Start, 'ArrowRight']);
-  await Press(page, Array.from({ length: 14 }, () => ['Shift+Period', 'Shift+Comma']).flat());
-  const Before = await Consumed(page);
   const Canvas = page.locator('#canvas');
   const History = page.getByRole('dialog', { name: 'Message history' });
   const Entries = History.getByRole('region', { name: 'History entries' });
@@ -14,8 +11,17 @@ test('history takes exclusive input, scrolls natively, and returns focus without
   const Log = page.getByRole('log', { includeHidden: true });
   const Scroll = () => Entries.evaluate(Node => Node.scrollTop);
 
+  await Press(page, [...Start, 'Shift+KeyM']);
+  await expect(Entries).toBeFocused();
+  const Short = (await History.boundingBox())!.height;
+  await page.keyboard.press('Escape');
+  await expect(Canvas).toBeFocused();
+
+  await Press(page, ['ArrowRight', ...Array.from({ length: 14 }, () => ['Shift+Period', 'Shift+Comma']).flat()]);
+  const Before = await Consumed(page);
   await Press(page, ['Shift+KeyM']);
   await expect(History).toBeVisible();
+  expect((await History.boundingBox())!.height).toBeGreaterThan(Short);
   await expect(Entries).toBeFocused();
   await expect(Log).toBeHidden();
   await expect(Entries).toHaveCSS('font-family', 'Spectral, Georgia, serif');
@@ -30,7 +36,10 @@ test('history takes exclusive input, scrolls natively, and returns focus without
     return Events.split('\n').map(Line => JSON.parse(Line))
       .filter(Event => Event.surface === 'message-history');
   });
-  expect(Snapshots).toMatchObject([{ op: 'open', snapshot: { rows: Ids.map(id => ({ id: Number(id) })) } }]);
+  expect(Snapshots).toMatchObject([
+    { op: 'open' }, { op: 'close' },
+    { op: 'open', snapshot: { rows: Ids.map(id => ({ id: Number(id) })) } }
+  ]);
 
   const Bottom = await Entries.evaluate(Node => Node.scrollHeight - Node.clientHeight);
   expect(Bottom).toBeGreaterThan(0);
