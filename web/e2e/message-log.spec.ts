@@ -51,6 +51,12 @@ test('the passive log wraps, folds repeats, fades old rows, and scrolls eight ro
     'Shift+Period', 'Shift+Digit6']);
   await expect(Rows).toHaveCount(8);
   await expect(Last).toContainText('World seed not currently available.');
+  const Bounds = (await Log.boundingBox())!;
+  const Oldest = (await Rows.first().boundingBox())!;
+  const Newest = (await Last.boundingBox())!;
+  expect(Oldest.y).toBeGreaterThanOrEqual(Bounds.y);
+  expect(Newest.y + Newest.height).toBeLessThanOrEqual(Bounds.y + Bounds.height);
+
   const Latest = await Anchor(Log);
   await Press(page, ['Minus']);
   await expect(Log).toHaveAttribute('data-anchor', String(Latest - 1));

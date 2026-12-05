@@ -216,11 +216,11 @@ button:hover {
 .message-row {
   --log-x: calc(100cqw / var(--log-width));
   --log-y: calc(100cqh / var(--log-height));
+  height: calc(12 * var(--log-y));
   margin-inline: calc(13 * var(--log-x));
   flex: none;
   font: 600 min(calc(13.5 * var(--log-x)), calc(13.5 * var(--log-y))) / calc(12 * var(--log-y)) 'Spectral', Georgia, serif;
   white-space: pre;
-  overflow: hidden;
 }
 
 .message-row:last-child { margin-bottom: calc(7 * var(--log-y)); }
