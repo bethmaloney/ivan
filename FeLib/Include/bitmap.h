@@ -131,6 +131,7 @@ class bitmap
   truth CreateLightning(v2, v2, int, col16);
   packcol16** GetImage() const { return Image; }
   packalpha** GetAlphaMap() const { return AlphaMap; }
+  packpriority** GetPriorityMap() const { return PriorityMap; }
   static truth PixelVectorHandler(long, long);
   void FillAlpha(alpha);
   void InitPriorityMap(priority);

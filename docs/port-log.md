@@ -3444,3 +3444,158 @@ the comment sent them the other way.
 The pass moved nothing: all nine golden files byte-identical, `compare-targets.sh` agreeing on all
 three corpora, `compare-configs.sh` giving one `grng` per corpus across all thirteen arms and
 `fuzz-visual.sh` holding the game trace over six visual seeds on all four recordings.
+### 10.7 The draw list as an oracle, while the frame hash is still there to check it
+
+Phase B of issue #16, issue #24. `TraceFrame` hashes the double buffer, which proves two builds agree
+only because both paint with the same C++ blitters; phase C ends that on purpose. The draw list
+survives it, so the list gets a digest of its own now, **while both oracles are live and each can be
+checked against the other**. After C there is nothing left to check a list hash against.
+
+**It is a third file, `draws.jsonl` behind `--draw-trace`, and that was decided rather than
+defaulted.** §6.10d sorts a fact by what it survives. The list is presentation, so it cannot go in
+`game.jsonl`, whose whole point is to carry nothing a renderer produced: a change to how a square is
+drawn would then move the file that says the *game* changed. And it cannot go in `frames.jsonl`,
+because that file is the one phase C replaces: a list hash riding in it would share a record with a
+pixel hash and a `frame` number that are about to go, and — §6.10d's own argument — would become
+unreadable rather than stale, since which frames get a record is decided by the pixels. A column in
+either file would also have moved a golden that this step had no reason to move. So: its own file,
+its own sampling point (`drawlist::Close`, one capture window), its own trigger (the list changed),
+its own version number, and no frame number in it. All six existing goldens are byte-identical; three
+new ones were added.
+
+That does not quite make phase C "delete `frames.jsonl` and touch nothing else", and it is worth
+saying where it does not: `fuzz-visual.sh` and `compare-configs.sh` both use `frames.jsonl` as their
+liveness check, and `TraceFrame` is still the generation phase's sampler (§7.11). Those are C's.
+`draws.jsonl` cannot simply take over the first, and that was measured rather than hoped: over
+`fuzz-visual.sh`'s six seeds, with the header line excluded, it gives six distinct traces on the two
+autoplay corpora and **one** on noncombat and on `effects/beams.rec`, where the frame trace gives six
+on all four. What moves pixels there without moving the list was not chased; the candidates are pixels the list
+names but does not contain (a minted tile's flames and sparkles) and drawing outside the map render. Over
+`compare-configs.sh`'s thirteen arms it is distinct in all thirteen on all four. Both scripts pass
+unchanged.
+
+**The digest is a hash of text, and the text is the diagnostic.** `drawlist::Flush` writes each
+command as one line before replaying it and `--draw-trace` hashes the lines (FNV-1a, 64 bits, as the
+frame hash is); `--draw-list` writes the same lines to a file. The dump and the digest therefore
+cannot disagree about what a command is, and a hash that moved always has a line that moved. A line
+holds the op, the destination's role, and **only the fields that op reads**:
+
+| op | fields |
+|---|---|
+| the eight blits | source, `Src`, `Dest`, `Border`; `Luminance` unless the op is `AlphaMaskedBlit`; `MaskColor` if the op masks |
+| `FastBlit` | source, and `Dest` for the positioned form |
+| `Fill`, `DrawRectangle` | `Dest`, `Border`, `MaskColor`; `CustomData` (`Wide`) for the rectangle |
+| `ClearToColor`, `AlphaPutPixel`, `FillPriority` | what drawlist.h says each rides in |
+
+Not the struct by `memcmp`, which is §6.6 — `blitdata` has tail padding and `command` more — and
+not every field either. `CustomData` on a blit is the caller's draw flags (`ALLOW_ALPHA` and
+friends); no blitter reads it, so it decides nothing and nothing obliges a caller to have set it.
+`Luminance` is hashed as 32 bits: it is a `col24`, 64 bits wide natively, in a union with the `int`
+`Flags` the two `Normal` blits read, so the upper half is unwritten whenever a caller set `Flags`.
+
+**A source is named by what it is, never by where it is.** A pointer is not stable across runs, let
+alone across targets (§9.11). Over autoplay-2000's 196,093 commands that have a source:
+
+| identity | what | commands |
+|---|---|---|
+| `tile:` | a tile `igraph::AddUser` minted, by its `graphicid`, field by field | 153,835 (78.5%) |
+| `pixels:` | a bitmap nothing names, by size and a hash of its planes | 20,164 (10.3%) |
+| `graphic:` | one of igraph's whole-sheet graphics, by index | 14,208 (7.2%) |
+| `scratch` | the composite tile, by role | 3,943 (2.0%) |
+| `target` | the capture target, by role | 3,943 (2.0%) |
+
+FeLib cannot see `graphicid`, so `igraph::Init` registers a namer (`drawlist::Name`) the way
+`game.cpp` registers the game-state reader; with none registered every source falls through to its
+pixels and the digest still works.
+
+**The generated bitmaps are named by content, and that is the answer #24 asked to have settled here
+rather than in C.** `fluid`'s and `web`'s pictures are built pixel by pixel per entity and have no
+smaller identity (§10.3), and the map memory's copies of them have none at all. So the identity is the
+size, which planes exist, and a hash over the colour, alpha and priority planes: 2,346 distinct
+contents on autoplay-2000 against 1,347 distinct `graphicid`s. Reading the pixels at flush time rather
+than at record time is sound for exactly the reason the alias barrier exists — a write into a bitmap a
+pending command still names flushes first — so what is hashed is what the replay is about to read.
+It is also the shape phase C needs: a page cannot be handed a `graphicid` for a blood stain, so those
+10.3% are pixel uploads, and a content hash is the key that says when one has to be made.
+
+The two bitmaps the list itself writes are the exception, and are named by role. The composite tile's
+pixels at the moment of the stamp are whatever the commands before it made them, and the 3,943
+read-backs of the target (§10.4) are the same: hashing either's content would be hashing the frame.
+
+**Where the list is cut is in the digest.** A flush a barrier forces mid-window hashes a `cut` line
+before the commands that follow it, and the record carries the count: 983 over autoplay-2000, the
+alias-barrier figure of §10.4 exactly. A cut that moves is a change in what the replay reads, and
+phase C has to either reproduce the cuts or remove them, so it should not be able to do either
+unseen.
+
+**One record per render whose list changed**, the rule the other two traces follow:
+
+```json
+{"trace":"draws","ver":1,"visual_seed":6818}
+{"render":0,"cmds":86,"cuts":0,"hash":"060d7731405ab406","rng":35502,"index":0}
+```
+
+`render` counts capture windows, so a gap is a run of identical lists; `rng` is the game's draw count
+and is how a record is found in `game.jsonl`, as a recording's `K` lines are.
+
+| | noncombat | autoplay-200 | autoplay-2000 |
+|---|---|---|---|
+| map renders | 6 | 401 | 3,527 |
+| records | 6 | 401 | 3,397 |
+| golden, bytes | 526 | 33,919 | 296,439 |
+
+75KB gzipped for the largest, against 557KB for its `game.jsonl`.
+
+**The check that only exists in this window.** `compare-targets.sh` now compares `draws.jsonl` beside
+`frames.jsonl` and then compares the two verdicts, corpus by corpus; a corpus where one oracle
+matches and the other does not is its own failure. Native against WASM, all three corpora: **frame
+hash match, list hash match, three times** — x86-64 under GCC and wasm32 under emcc emit the same
+229,297 commands with the same identities in the same order. That agreement alone would be weak
+evidence, since two hashes that never move agree trivially, so both directions were planted:
+
+- **One command changed, in `drawlist::Record`**: the first `LuminanceBlit` into the target after
+  command 20,000 gets `Luminance ^= 0x202020`. Both oracles move on autoplay-200 and autoplay-2000
+  and neither moves on noncombat, which never records that many — *differ/differ, differ/differ,
+  match/match*. And the failure is the one #24 asked for:
+
+  ```
+  first differing draw command, render 273 (draws.txt line 20301):
+    A: lum target src=tile:0@0,0:0:0003:b5b6.… s=0,0 d=448,208 b=16,16 l=747462 # square 27,8
+    B: lum target src=tile:0@0,0:0:0003:b5b6.… s=0,0 d=448,208 b=16,16 l=545442 # square 27,8
+  ```
+
+  Sheet 0, tile 0,0, map square 27,8, and the field that differs — where the frame trace says frame
+  677. `verify-corpora.sh` catches the same build against the goldens: **one** `draws.jsonl` record
+  moves (render 273) where six `frames.jsonl` records do, because the list says which render drew
+  the square and the pixels say how long it stayed on screen.
+- **The replay changed and the list did not**: the same edit made in `Flush`'s replay loop, after the
+  digest. The frame hash moves and the list hash cannot, and the script says so: `ORACLES DISAGREE:
+  frame hash differ, list hash match` on both corpora. This is the failure a phase C renderer bug
+  will look like, and after C it is the half nothing in C++ can see.
+
+Both were reverted, and the rebuilt binary is byte-identical to the one built before them.
+
+The square in that output is `drawlist::Locate`, a second registered reader that inverts
+`game::CalculateScreenCoordinates`. It is written after the hashed text and is not in the digest: the
+list is in pixels and the camera is not part of it. A command into the composite tile has no square
+of its own; the stamp that follows it does.
+
+**What it costs.** Off, one load and a branch per flush — not per command, which is why the flag is
+`drawlist::Digesting` and tested in `Flush` and `Close` only. On, five interleaved replays of
+autoplay-2000: without `--draw-trace` 9.73/9.72/9.73/10.17/9.64 s, with it 9.79/9.88/10.16/10.54/
+10.04 s — means 9.80 and 10.08, **+2.9%**, for 229,297 formatted lines and 20,164 hashed bitmaps.
+There is no allocation on the path; the line is a stack buffer. `run-corpus.sh` gained the option,
+which §6.6 says is the kind of change that used to move a run: all six existing goldens are
+byte-identical with it, over eight runs each.
+
+**What a pass does not mean.** The digest names a tile by its `graphicid`, so it says nothing about
+whether two builds *mint* the same pixels from one — the frame hash covers that today and the page's
+tile builder will need its own check in C. It covers the map render only, because that is all the
+list carries: the panel, the message log, the cursor and every menu still write the double buffer
+directly and are seen by the frame hash alone. And the `pixels:` hash is as wide as the frame hash,
+with the same remark about collisions.
+
+**Why the goldens gained three files.** `tools/corpora/{noncombat,autoplay-200,autoplay-2000}.draws.jsonl`
+were minted with `verify-corpora.sh --update` from a build self-consistent over eight runs, and the
+update rewrote byte-identical copies of the other six. The reason is this section: a trace nobody
+compares against is not an oracle.

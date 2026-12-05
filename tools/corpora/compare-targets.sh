@@ -27,7 +27,18 @@
 #                    (game::Save's GetTimeSpent, a wall-clock second boundary)
 #                    that no amount of determinism work will remove.
 #
-# Exit: 0 if every frame trace, text log and screenshot matches, 1 otherwise.
+# Two oracles are compared and then compared with each other: frames.jsonl
+# hashes the pixels and draws.jsonl hashes the draw list that made them
+# (docs/port-log.md §10.7). While C++ paints both targets they must give the
+# same verdict on every corpus, and a corpus where one matches and the other
+# does not is reported as its own failure -- it means one of the two oracles is
+# wrong, which is a different finding from the builds disagreeing.
+#
+# When the draw trace differs, both builds are replayed again with --draw-list
+# and the first differing command is printed: the op, the tile it names and the
+# map square it lands on, where a frame hash could only have said which frame.
+#
+# Exit: 0 if every trace, text log and screenshot matches, 1 otherwise.
 
 set -eu
 
@@ -38,6 +49,7 @@ B=${IVAN_BIN_B:-$REPO/build-wasm/Main/ivan.js}
 SAVEDIFF=${SAVEDIFF:-$REPO/build/tools/savediff/savediff}
 WORK=${WORK:-$REPO/build/corpus-compare}
 FAILED=0
+SPLIT=0
 
 rm -rf "$WORK"
 
@@ -54,7 +66,7 @@ for rec in "$HERE"/*.rec; do
   wait
 
   bad=0
-  for artifact in game.jsonl frames.jsonl text.log screen.png screen.txt; do
+  for artifact in game.jsonl frames.jsonl draws.jsonl text.log screen.png screen.txt; do
     if ! cmp -s "$WORK/$name/a/$artifact" "$WORK/$name/b/$artifact"; then
       [ "$bad" -eq 0 ] && printf '\n'
       bad=1; FAILED=1
@@ -69,7 +81,35 @@ for rec in "$HERE"/*.rec; do
     fi
   done
 
-  [ "$bad" -eq 0 ] && printf ' frames, text and screen all match\n'
+  [ "$bad" -eq 0 ] && printf ' frames, draw list, text and screen all match\n'
+
+  frames=match; draws=match
+  cmp -s "$WORK/$name/a/frames.jsonl" "$WORK/$name/b/frames.jsonl" || frames=differ
+  cmp -s "$WORK/$name/a/draws.jsonl" "$WORK/$name/b/draws.jsonl" || draws=differ
+  if [ "$frames" = "$draws" ]; then
+    printf '  oracles agree: frame hash %s, list hash %s\n' "$frames" "$draws"
+  else
+    printf '  ORACLES DISAGREE: frame hash %s, list hash %s\n' "$frames" "$draws"
+    FAILED=1; SPLIT=$((SPLIT + 1))
+  fi
+
+  if [ "$draws" = differ ]; then
+    IVAN_ARGS="${IVAN_ARGS:-} --draw-list draws.txt" IVAN_BIN=$A \
+      "$HERE/run-corpus.sh" "$rec" "$WORK/$name/a-list" &
+    IVAN_ARGS="${IVAN_ARGS:-} --draw-list draws.txt" IVAN_BIN=$B \
+      "$HERE/run-corpus.sh" "$rec" "$WORK/$name/b-list" &
+    wait
+    line=$(cmp "$WORK/$name/a-list/draws.txt" "$WORK/$name/b-list/draws.txt" \
+           | sed -n 's/.* line \([0-9]*\)$/\1/p')
+    if [ -n "$line" ]; then
+      render=$(tail -n "+$line" "$WORK/$name/a-list/draws.txt" \
+               | sed -n 's/^= render \([0-9]*\) .*/\1/p' | head -1)
+      printf '  first differing draw command, render %s (draws.txt line %s):\n' \
+             "${render:-?}" "$line"
+      printf '    A: %s\n' "$(sed -n "${line}p" "$WORK/$name/a-list/draws.txt")"
+      printf '    B: %s\n' "$(sed -n "${line}p" "$WORK/$name/b-list/draws.txt")"
+    fi
+  fi
 
   # Reported, never fatal -- see the SAVEDIFF note above.
   if [ -x "$SAVEDIFF" ]; then
@@ -77,6 +117,10 @@ for rec in "$HERE"/*.rec; do
       | sed -n '/^ROLE/,$p' | sed 's/^/  /' || true
   fi
 done
+
+if [ "$SPLIT" -ne 0 ]; then
+  echo "the frame hash and the list hash disagree on $SPLIT corpora" >&2
+fi
 
 if [ "$FAILED" -ne 0 ]; then
   echo "targets DISAGREE -- artifacts left in $WORK" >&2

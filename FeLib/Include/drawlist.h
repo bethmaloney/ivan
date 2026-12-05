@@ -132,6 +132,17 @@ namespace drawlist
 
   extern const bitmap* (*Stabilise)(const bitmap*);
 
+  /* The list as an oracle (§10.7): Flush() hashes each command as a line of
+     text. Tested once per flush, not per command, and only the harness sets it. */
+
+  extern truth Digesting;
+
+  /* Registered by Main. Name writes a source's identity and returns its length,
+     or 0 for a bitmap nothing names; Locate's square is dumped, never hashed. */
+
+  extern int (*Name)(const bitmap*, char*, int);
+  extern truth (*Locate)(v2, v2&);
+
   inline truth Active() { return Target != 0; }
 
   void Open(bitmap*);

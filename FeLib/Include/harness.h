@@ -20,7 +20,8 @@
  * hashing of the double buffer, RNG call counting and screen capture.
  *
  * Everything here is inert until harness::ParseArgs() sees one of --record,
- * --replay, --trace, --seed, --shot, --shot-dir, --text or --headless. This
+ * --replay, --trace, --frame-trace, --draw-trace, --draw-list, --seed, --shot,
+ * --shot-dir, --text or --headless. This
  * header is included from femath.cpp, whandler.cpp, graphics.cpp, sfx.cpp and
  * rawbit.cpp, all of which are compiled in every #ifdef branch, so it must not
  * pull in SDL, graphics.h or anything from Main.
@@ -105,6 +106,15 @@ namespace harness
 
   void TraceGameStep();
   void TraceFrame();
+
+  /* A third trace, the draw list's: presentation, but it outlives the frame
+     trace (docs/port-log.md §10.7). Both are called by drawlist.cpp only. */
+
+  extern truth ListingDraws;
+
+  inline truth IsListingDraws() { return ListingDraws; }
+  void TraceRender(ulong Render, ulong Commands, ulong Cuts, unsigned long long Hash);
+  void ListDraw(cchar* Line);
 
   /*
    * What a game-trace record carries. This header cannot include anything from

@@ -98,7 +98,8 @@ same check.
 Each run writes two traces: `game.jsonl`, sampled from the game's own loop and carrying no
 screen-derived quantity, and `frames.jsonl`, which hashes the double buffer. **When graphics crosses
 into `web/`, the first survives and the second is replaced** — which is the whole reason they were
-separated (§6.10d).
+separated (§6.10d). A third, `draws.jsonl`, hashes the draw list each map render emits; it survives
+too, and `compare-targets.sh` checks it against the frame hash while both exist (§10.7).
 
 **Run `verify-corpora.sh` before and after any change to `Main/`, `FeLib/`, the compiler flags or the
 build.** A change that moves the goldens has changed the game; that may be correct, but it is never
