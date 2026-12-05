@@ -927,8 +927,8 @@ class character : public entity, public id
   virtual head* Behead() { return 0; }
   void PrintBeginGasImmunityMessage() const;
   void PrintEndGasImmunityMessage() const;
-  void ShowAdventureInfo() const;
-  void ShowAdventureInfoAlt() const;
+  void ShowAdventureInfo(truth Died = false) const;
+  void ShowAdventureInfoAlt(truth Died) const;
   virtual truth BoundToUse(citem*, int) const { return false; }
   virtual truth IsBananaGrower() const { return false; }
   virtual int GetRandomApplyBodyPart() const;

@@ -11,6 +11,7 @@
  */
 
 #include <cstdarg>
+#include <cstdint>
 #include <memory>
 
 #include "png.h"
@@ -332,7 +333,8 @@ bitmap* rawbitmap::Colorize(v2 Pos, v2 Border, v2 Move, cpackcol16* Color, alpha
   }
 
   truth Burnt = BurnData && (BurnData[0] || BurnData[1] || BurnData[2] || BurnData[3]);
-  ulong BurnSeed[4];
+  // The palette test uses the high two bits of the 32-bit generator (§7.13).
+  uint32_t BurnSeed[4];
 
   if(Burnt)
   {

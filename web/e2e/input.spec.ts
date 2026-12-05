@@ -221,7 +221,7 @@ test('a key interrupts a multi-turn action', async ({ page }) => {
 
   const Began = await StartRest(page);
 
-  await expect.poll(() => Tick(page)).toBeGreaterThan(Began + 100);
+  await expect.poll(() => Tick(page), { intervals: [10, 20, 30] }).toBeGreaterThan(Began + 20);
   await page.locator('#canvas').press('Space');
 
   await expect.poll(() => Drew(page, 'You stop resting.')).toBe(true);
@@ -236,10 +236,10 @@ test('a key leaves the death screen, for the main menu', async ({ page }) => {
 
   await Boot(page, '?seed=999&text=/draw.log');
 
-  /* Wizard mode, lose the head, decline to be saved from it, and say no to
-     the inventory and the message history. */
+  /* Wizard mode, lose the head, decline to be saved from it, and exit the
+     enhanced adventure review with its single 'n' shortcut. */
 
-  await Press(page, [...Start, 'Backquote', 'KeyY', 'Digit0', 'KeyH', 'KeyY', 'KeyN', 'KeyN']);
+  await Press(page, [...Start, 'Backquote', 'KeyY', 'Digit0', 'KeyH', 'KeyY', 'KeyN']);
   await expect.poll(() => Drew(page, 'Unfortunately you died.')).toBe(true);
   expect(await Playlist()).not.toContain('mainmenu.mid');
 

@@ -1629,6 +1629,66 @@ because the AI met a different world. `verify-corpora.sh`, `compare-targets.sh`,
 `compare-configs.sh` all pass, the last with its width ceiling gone and 1280x720, 1920x1080 and
 2560x1440 added: `grng` agrees in all thirteen arms and the rolled character is identical at every one.
 
+### 7.13 The gameplay sync changed the seed path and exposed a 32-bit price overflow
+
+This sync takes the gameplay and player-facing changes in Attnam/ivan [#686][sync686],
+[#689][sync689] and [#692][sync692], by Zeno Rogue (with ryfactor credited on the first
+two). It keeps the fork's existing world-seed and recipe guards, route validation and
+browser seams. The upstream `RAW_MATERIAL` is bit 18 and `ITEM_CATEGORIES` stays 18:
+the indexed pools still stop at `MISC`, so the reclassified items leave their old pools
+without acquiring an indexed pool of their own. The unrestricted pool still includes them.
+That is upstream's behavior, not a category fix.
+
+The enhanced review is also used after victories and voluntary quits. Only
+the death path gets upstream's new death heading; the other callers keep the
+neutral heading when reviewing an adventure.
+
+**First difference from fork main `1140e65`, seed 999:** all three recordings agree through
+`game.jsonl` step 48. At step 49 (turn/tick 0, before there is a player position), `grng`
+changes from **11,654 to 10,807**. With the same synced native binary and the old data,
+all five committed streams match the old goldens on all three recordings. The script
+reclassification changes the equipment pools used to simulate monster danger before world
+generation, and the changed draw count feeds a different world.
+
+**First difference between targets, before the retry fix:** instrumentation put step 48
+at the start of the archangel simulation (`grng` 9,995 on both targets). The first
+`FOOD` lookup that exhausted a batch started at draw 10,045. After 100 attempts,
+`BalancedCreateItem` expanded its ceiling from 2,147,483,647 to 2,415,919,102 on native
+but to −1,879,048,194 on WASM when `long * 9` overflowed. That changed which candidates
+were accepted and how many draws the simulations spent. At step 49, the start of
+the tailor simulation, native had spent 10,807 draws and WASM 11,341. The fix widens
+only the temporary price bounds to 64 bits and preserves the native retry arithmetic;
+it does not change category selection or serialized prices.
+
+**A second split was only pixels.** Once game and draw-list traces agreed, `autoplay-2000`
+still differed in 345 frame hashes, starting at frame 2,125. The first pair of PNGs had
+three different pixels. At `(403,342)` the same named tile, alpha and luminance blit used
+source RGB565 `e46c` natively and `5248` in WASM. The burnt palette's linear congruential
+generator stored its state in `ulong` but tested `state >> 30` as two random bits. With
+64-bit state it was testing up to 34 bits instead, rarely shading the pixel. Its state
+now wraps at 32 bits on both targets, preserving the browser's burn pattern. A draw-list
+tile name hashes the recipe, not its generated pixels (§10.7), so it could not see this
+split. The fix moves only the long replay's frame golden relative to the synced native run.
+
+**Why the goldens are replaced:** in each new draw trace, render 0 now has 59 commands
+instead of 86. The first state digest (turn 0) puts the player at `(32,24)` instead
+of `(20,25)` and already differs in terrain, inventory and population hashes. The first
+frame hash to differ is frame 151. All three recordings still exhaust their recorded
+keys and reach the Under Water Tunnel (level 1 for `noncombat` and `autoplay-200`,
+level 2 for `autoplay-2000`). `noncombat` now enters at turn 2 rather than turn 3.
+The input files stay unchanged; game, draw, state, frame and text goldens are regenerated
+together to record the new path.
+
+The browser keyboard's seven-key replay test (§11.3) needs the new `noncombat` golden,
+not new keystrokes. Two other keyboard fixtures depend on gameplay: the changed dungeon
+shortens the window to interrupt rest, and enhanced death review uses a single `n` instead
+of two separate declines. Their tests still check interruption before the natural stop and
+that one Space dismisses the final death screen.
+
+[sync686]: https://github.com/Attnam/ivan/pull/686
+[sync689]: https://github.com/Attnam/ivan/pull/689
+[sync692]: https://github.com/Attnam/ivan/pull/692
+
 ---
 
 ## 8. What is worth offering upstream

@@ -12,6 +12,9 @@
 
 /* Compiled through dataset.cpp */
 
+#include <cstdint>
+#include <limits>
+
 #include "confdef.h"
 #include "miscitem.h"
 #include "stack.h"
@@ -140,6 +143,8 @@ character* protosystem::BalancedCreateMonster()
 item* protosystem::BalancedCreateItem(long MinPrice, long MaxPrice, long RequiredCategory,
                                       int SpecialFlags, int ConfigFlags, int RequiredGod, truth Polymorph)
 {
+  int64_t Minimum = MinPrice;
+  int64_t Maximum = MaxPrice;
   typedef item::database database;
   database** PossibleCategory[ITEM_CATEGORIES];
   int PossibleCategorySize[ITEM_CATEGORIES];
@@ -249,7 +254,7 @@ item* protosystem::BalancedCreateItem(long MinPrice, long MaxPrice, long Require
 
         /* Optimization, GetTruePrice() may be rather slow */
 
-        if(((MinPrice == 0 && MaxPrice == MAX_PRICE)
+        if(((Minimum == 0 && Maximum == MAX_PRICE)
             || (Config & BROKEN && ConfigFlags & IGNORE_BROKEN_PRICE)) && GodOK)
           return Item;
 
@@ -258,7 +263,7 @@ item* protosystem::BalancedCreateItem(long MinPrice, long MaxPrice, long Require
         if(Item->HandleInPairs())
           Price <<= 1;
 
-        if(Price >= MinPrice && Price <= MaxPrice && GodOK)
+        if(Price >= Minimum && Price <= Maximum && GodOK)
           return Item;
 
         delete Item;
@@ -268,8 +273,11 @@ item* protosystem::BalancedCreateItem(long MinPrice, long MaxPrice, long Require
     if(c0 == 25 && RequiredGod)
       return 0;
 
-    MinPrice = MinPrice * 7 >> 3;
-    MaxPrice = MaxPrice * 9 >> 3;
+    // The first retry can already widen past the 32-bit MAX_PRICE (§7.13).
+    Minimum -= (Minimum >> 3) + ((Minimum & 7) != 0);
+    if(Maximum >= std::numeric_limits<int64_t>::min() / 9
+       && Maximum <= std::numeric_limits<int64_t>::max() / 9)
+      Maximum = Maximum * 9 >> 3;
   }
 }
 
