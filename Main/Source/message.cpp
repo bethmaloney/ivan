@@ -33,6 +33,7 @@
 #include "harness.h"
 #include "save.h"
 #include "bitmap.h"
+#include "browsermodal.h"
 #include "igraph.h"
 #include "sfx.h"
 #include "dbgmsgproj.h"
@@ -94,6 +95,17 @@ namespace
     return End && (*End == ' ' || *End == '\0') ? End - Text : 0;
   }
 
+  void AppendMessageRow(std::string& Log, const festring& Row, col16 Color)
+  {
+    const char* Text = Row.CStr();
+    const size_t Prefix = TimePrefix(Text);
+    Log += "\"time\":";
+    AppendJSONString(Log, Text, Prefix);
+    Log += ",\"text\":";
+    AppendJSONString(Log, Text + Prefix, std::strlen(Text + Prefix));
+    Log += ",\"color\":" + std::to_string(Color) + '}';
+  }
+
   std::string MakeSnapshot(const std::vector<felist::quickrow>& Rows, uint Anchor)
   {
     std::string Log = "{\"anchor\":" + std::to_string(Anchor) + ",\"rows\":[";
@@ -101,15 +113,36 @@ namespace
     {
       if(Row != Rows.rbegin())
         Log += ',';
-      const char* Text = Row->Text.CStr();
-      const size_t Prefix = TimePrefix(Text);
-      Log += "{\"time\":";
-      AppendJSONString(Log, Text, Prefix);
-      Log += ",\"text\":";
-      AppendJSONString(Log, Text + Prefix, std::strlen(Text + Prefix));
-      Log += ",\"color\":" + std::to_string(Row->Color) + '}';
+      Log += '{';
+      AppendMessageRow(Log, Row->Text, Row->Color);
     }
     return Log + "]}";
+  }
+
+  std::string MakeHistorySnapshot(const felist& History)
+  {
+    std::string Log = "{\"rows\":[";
+    for(uint I = 0; I < History.GetLength(); ++I)
+    {
+      if(I)
+        Log += ',';
+      Log += "{\"id\":" + std::to_string(I) + ',';
+      AppendMessageRow(Log, History.GetEntry(I), History.GetColor(I));
+    }
+    return Log + "]}";
+  }
+
+  void TraceHistory(const char* Op, const std::string* History = nullptr)
+  {
+    if(!harness::IsTracingMessages())
+      return;
+
+    std::string Event = "{\"v\":1,\"surface\":\"message-history\",\"turn\":"
+                        + std::to_string(game::GetTurn()) + ",\"op\":\"" + Op + '"';
+    if(History)
+      Event += ",\"snapshot\":" + *History;
+    Event += '}';
+    harness::TraceMessages(Event.c_str());
   }
 
   void PresentLog(bitmap*)
@@ -294,8 +327,37 @@ void msgsystem::DrawMessageHistory()
   game::RegionListItemEnable(false); //this fix the problem that happens on death
   game::RegionSilhouetteEnable(false);
 
+  std::string History;
+  if(MessageHistory.GetLength())
+  {
+#ifdef IVAN_WASM_BROWSER
+    if(!harness::IsReplaying() || harness::IsTracingMessages())
+#else
+    if(harness::IsTracingMessages())
+#endif
+      History = MakeHistorySnapshot(MessageHistory);
+  }
+
+#ifdef IVAN_WASM_BROWSER
+  if(!History.empty() && browsermodal::Open("message-history", History.c_str()))
+  {
+    messagecover Cover;
+    PresentLog(nullptr);
+    TraceHistory("open", &History);
+    browsermodal::Wait();
+    TraceHistory("close");
+    // The raster history needs one dismissal, not the page's navigation.
+    harness::RecordKey(KEY_ESC);
+    return;
+  }
+#endif
+
   MessageHistory.SetPageLength(ivanconfig::GetStackListPageLength());
+  if(!History.empty())
+    TraceHistory("open", &History);
   MessageHistory.Draw();
+  if(!History.empty())
+    TraceHistory("close");
 }
 
 void msgsystem::Format()

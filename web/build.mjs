@@ -119,12 +119,20 @@ const MapView = {
   format: 'esm'
 };
 
+/** @type {import('esbuild').BuildOptions} */
+const UI = {
+  ...Options,
+  entryPoints: [join(Here, 'src', 'ui', 'modal.ts')],
+  outfile: join(OutDir, 'ivan-ui.js'),
+  globalName: 'ivanUI'
+};
+
 mkdirSync(OutDir, { recursive: true });
 
 if(Watch) {
-  const Contexts = await Promise.all([Options, MapView].map(Options => esbuild.context(Options)));
+  const Contexts = await Promise.all([Options, MapView, UI].map(Options => esbuild.context(Options)));
   await Promise.all(Contexts.map(Context => Context.watch()));
   console.log('watching ' + join(Here, 'src'));
 } else {
-  await Promise.all([esbuild.build(Options), esbuild.build(MapView)]);
+  await Promise.all([esbuild.build(Options), esbuild.build(MapView), esbuild.build(UI)]);
 }

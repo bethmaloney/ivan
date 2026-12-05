@@ -59,7 +59,7 @@ on seam 1. The browser build has never been compared against a golden and is not
 
 | Crossed into `web/` | Still C++ |
 |---|---|
-| sound effects (§9.7), music (§9.8), the harness (§9.6), saves (§9.10), keyboard and pointer (§11), passive message log, stats and player-name text | visible map graphics (§10), panel graphics, prompts, menus and message history |
+| sound effects (§9.7), music (§9.8), the harness (§9.6), saves (§9.10), keyboard and pointer (§11), passive message log, message history, stats and player-name text | visible map graphics (§10), panel graphics, prompts and other menus |
 
 `audio/` retains the playlist bridge to the page, not the native MIDI engine. `tools/web/` holds
 `shell.html`, the build tooling (`dist.py`, `serve.py`) and the landing page; **there is no
@@ -97,13 +97,49 @@ eight bottom-anchored rows that `felist::QuickDraw` paints, including wrapped co
 and the age-adjusted colors. It publishes a snapshot and logical framebuffer rectangle when the
 canvas presents. The page layers Spectral and IBM Plex Mono over that rectangle without owning
 any input or map coordinates. The opaque layer replaces the visible glyphs; the bitmap underneath
-remains the fallback when a legacy screen covers it or the page bridge is off. The `M` history,
-message folding, scroll anchor, and save format are unchanged.
+remains the fallback when a legacy screen covers it or the page bridge is off. Message folding,
+scroll anchor, and save format are unchanged.
 
 Lists, menus, fades and prompts invalidate the staged rectangle. At presentation the producer also
 checks the dungeon generation, map overview and game question flags. An animation present alone
 does not reshow an invalidated log; it takes another gameplay draw. See the message trace below for
 the native/Node oracle and `web/e2e/message-log.spec.ts` for the browser's typography and lifetime.
+
+### Browser modal contract (E1)
+
+`M` is the first browser-drawn interactive screen. The game owns the model and calls
+`browsermodal::Open(screen, snapshot)` through `EM_JS`; JavaScript copies the JSON during the call.
+If the page bridge is missing/off, the screen is unknown, another modal owns input, or this is a
+headless run or replay, opening returns false and C++ takes the software path. `ivan-ui.js` is a
+separate browser-surface bundle; the page installs its two message bridges before `main`, and a
+missing bundle leaves the C++ fallback.
+There is one active modal and no modal stack. The dialog uses the browser's top layer, so the SDL
+canvas, any WebGL map layer, and the passive DOM log do not compete with it for focus or z-order.
+
+On acceptance the page clears its pending keys and pointer samples, held Escape, composition state,
+and pointer button/touch/wheel state. `showModal()` makes the background inert and the view focuses
+its own scroll region; even the canvas input handlers and the body-to-canvas keyboard fallback are
+gated. C++ discards the keystrokes and pointer samples it had already prefetched, and invalidates the
+passive log using `messagecover`. Until the result is available, `browsermodal::Wait()` sleeps with
+explicit `emscripten_sleep(0)` yields. The C++ caller stays blocked on that stack, but the page can
+paint, handle input, and scroll. No `GET_KEY`, gameplay, SDL present, or callback into WASM is needed.
+
+An event handler only posts one typed result to the page's mailbox (`dismissed` for history).
+WASM pulls it through `takeResult()`; only that pull closes the dialog, clears the handoff state,
+and restores canvas focus. Keys still held from the modal cannot repeat into gameplay. Future
+screens should return a typed cancellation or value (stable entry ID, validated string, etc.) and
+leave gameplay validation and side effects in C++, not pass UI keycodes back to the game.
+
+History snapshots are chronological `felist` rows, with timestamp/turn and RGB565 tone from the
+same producer as the log. IDs are indices into that immutable snapshot (not saved identifiers);
+filtering preserves them. Text is selectable, wheel/touch use native scrolling, and the view opens
+at the newest entry. It keeps the inverse list's keyboard directions: Down/Page Down and Space
+page older, Up/Page Up page newer, Home goes to newest and End to oldest. Space at the oldest end,
+Escape, middle click, or Close dismisses; F1 and Ctrl+F/Ctrl+Delete stay local. The passive scroll
+anchor is not changed. It is drawn as the raster lists are -- black panel, `DARK_GRAY` rule, white
+topic and `- ... -` footer -- and placed from the canvas over the default list area, so a short
+history sits where the raster one would and a long one fills the map. Live recordings write one
+canonical Escape for the software replay instead of recording browser-local gestures. A replay never opens a DOM modal, even in the browser.
 
 ### What is measured, and what that does and does not cover
 
@@ -413,8 +449,8 @@ longer corpora were generated.
                       player's stats and a hash per region of the game state
                       (§7.5a). Nothing in it is from the screen either.
 --message-trace [file]
-                      Write changes to the passive game log: ordered rows, selected
-                      anchor, and visibility, independent of fonts and pixels.
+                      Write passive game log changes and history open/close events,
+                      independent of fonts and pixels.
 --hud-trace [file]    Write changes to visible stats and the player-name strip:
                       logical rows, labels, values, and RGB565 tones.
 --seed     [number]   Pin the RNG seed. Continuing a saved game ignores this
@@ -558,12 +594,15 @@ trace and the state digest outlive the renderer; the frame trace is replaced by 
 trace is presentation that outlives the renderer anyway, because the list it hashes is what the next
 renderer is handed (§10.7).
 
-The separate `--message-trace` is the semantic oracle for the log's browser surface. A v1
+The separate `--message-trace` is the semantic oracle for both browser message surfaces. A v1
 `message-log` record carries the game turn and `show`, `replace` or `hide`. The first two include
 the selected anchor and rows in reading order, with timestamp/turn separated from prose and the
 RGB565 age tone. It records changes, not frames or coordinates. Both `verify-corpora.sh` and
 `compare-targets.sh` replay `tools/corpora/messages/log.rec` with `ShowTurn` enabled to cover
-wrapped text, repeated messages, scrolling, fades and legacy screens.
+wrapped text, repeated messages, scrolling, fades and legacy screens. The same replay also opens
+and closes history. Its `message-history` events capture the full snapshot with row IDs on `open`
+and the matching `close`, separate from the passive log's golden. Native and Node still draw and
+exercise the software list; the semantic snapshot is made from the same producer as the DOM view.
 
 `--hud-trace` uses the same v1 operations for `player-hud`. Its snapshots carry the player-name
 strip verbatim (empty in the wilderness) and each row's logical index, label, RGB565 tone and

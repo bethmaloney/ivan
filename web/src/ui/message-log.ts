@@ -1,12 +1,18 @@
 import * as Query from '../platform/query.ts';
 import { FitLines } from './overlay.ts';
 
-interface Snapshot {
-  anchor: number;
-  rows: { time: string; text: string; color: number }[];
+export interface MessageRow {
+  time: string;
+  text: string;
+  color: number;
 }
 
-function Color(Value: number): string {
+interface Snapshot {
+  anchor: number;
+  rows: MessageRow[];
+}
+
+export function MessageColor(Value: number): string {
   // The log's white/gray ramp is neutral; use its highest-precision channel.
   const Tone = 105 + Math.round(((Value >> 3) & 0xfc) * 150 / 255);
   return `rgb(${Tone} ${Tone} ${Tone})`;
@@ -26,7 +32,7 @@ export function Install(): IvanMessageLog | undefined {
         const Line = document.createElement('div');
         const Text = document.createElement('span');
         Line.className = 'message-row';
-        Line.style.color = Color(color);
+        Line.style.color = MessageColor(color);
         const Prefix = time || /^ +/.exec(text)?.[0];
         if(Prefix) {
           const Clock = document.createElement('span');

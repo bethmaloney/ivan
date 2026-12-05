@@ -50,8 +50,18 @@ test('stats and name follow the canvas and leave covering screens alone', async 
   await page.keyboard.press('Alt+Enter');
   await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
 
+  // The history dialog is in the top layer, so it does not cover the HUD the way raster screens do.
+  const History = page.getByRole('dialog', { name: 'Message history' });
+  await Press(page, ['Shift+KeyM']);
+  await expect(History).toBeVisible();
+  await expect(Stats).toContainText('Turn 2');
+  await expect(Name).toContainText('the neutral human');
+  await page.keyboard.press('Escape');
+  await expect(History).toBeHidden();
+  await expect(Stats).toContainText('Turn 2');
+  await expect(Name).toContainText('the neutral human');
+
   for(const [Open, Text, Close] of [
-    ['Shift+KeyM', 'Message history', 'Escape'],
     ['Shift+Slash', 'Page 1/2', 'Escape'],
     ['Shift+KeyQ', 'Really quit? [y/N]', 'KeyN']
   ] as const) {

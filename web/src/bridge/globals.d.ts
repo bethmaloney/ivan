@@ -197,6 +197,11 @@ interface IvanPlayerHUD {
   hide(): void;
 }
 
+interface IvanModal {
+  open(screen: 'message-history', snapshot: string): boolean;
+  takeResult(): 'dismissed' | undefined;
+}
+
 /* The Emscripten module object, as the page's own half of it sees it.
  *
  * Narrow on purpose: @types/emscripten describes a complete EmscriptenModule,
@@ -253,3 +258,5 @@ declare var ivanHarness: IvanHarness;
 declare var ivanInput: IvanInput;
 declare var ivanMessageLog: IvanMessageLog | undefined;
 declare var ivanPlayerHUD: IvanPlayerHUD | undefined;
+declare var ivanModal: IvanModal | undefined;
+declare var ivanUI: typeof import('../ui/modal.ts') | undefined;

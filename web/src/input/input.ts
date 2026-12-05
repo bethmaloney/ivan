@@ -23,6 +23,9 @@ let Seen = false;
 let Asked = 0;
 let Dead: 'no' | 'armed' | 'composing' = 'no';
 let Focused: () => boolean = () => false;
+let ModalOwnsInput = false;
+const HeldCodes = new Set<string>();
+const ModalCodes = new Set<string>();
 
 /* True when the event is the game's, which is when its default is cancelled. */
 
@@ -92,6 +95,25 @@ export function Blurred(): void {
   Dead = 'no';
 }
 
+function ClearForHandoff(): void {
+  Queue.length = 0;
+  Held = Up = Seen = false;
+  Dead = 'no';
+  Pointer.Reset();
+}
+
+export function CaptureModalInput(): void {
+  ModalOwnsInput = true;
+  ClearForHandoff();
+}
+
+export function ReleaseModalInput(): void {
+  for(const Code of HeldCodes)
+    ModalCodes.add(Code);
+  ClearForHandoff();
+  ModalOwnsInput = false;
+}
+
 export const Api: IvanInput = {
   /* 0 is the empty queue. Reaching it is also what "seen" is measured from:
      WaitForKeyEvent asks whether a key went down since the last full drain. */
@@ -142,7 +164,7 @@ export function Install(): boolean {
   if(!(Canvas instanceof HTMLCanvasElement))
     return false;
 
-  Pointer.Install(Canvas);
+  Pointer.Install(Canvas, () => !ModalOwnsInput);
 
   const Apple = /^(Mac|iP)/.test(navigator.platform);
 
@@ -151,6 +173,9 @@ export function Install(): boolean {
   Focused = () => document.hasFocus();
 
   function OnDown(E: KeyboardEvent): void {
+    if(ModalOwnsInput)
+      return;
+
     const Took = Down(E, Apple);
 
     if(!Took)
@@ -166,7 +191,10 @@ export function Install(): boolean {
   }
 
   Canvas.addEventListener('keydown', OnDown);
-  Canvas.addEventListener('keyup', Released);
+  Canvas.addEventListener('keyup', (E) => {
+    if(!ModalOwnsInput)
+      Released(E);
+  });
   Canvas.addEventListener('blur', Blurred);
 
   /* The canvas stays the active element when the whole window loses focus. */
@@ -174,15 +202,31 @@ export function Install(): boolean {
   addEventListener('blur', Blurred);
 
   Canvas.addEventListener('keypress', (E) => {
-    if(Composed(E))
+    if(!ModalOwnsInput && Composed(E))
       E.preventDefault();
   });
+
+  // The opening and closing keys must not repeat into the next input owner.
+  document.addEventListener('keydown', (E) => {
+    if(E.repeat && ModalCodes.has(E.code)) {
+      E.preventDefault();
+      E.stopImmediatePropagation();
+      return;
+    }
+    HeldCodes.add(E.code);
+    ModalCodes.delete(E.code);
+  }, true);
+  document.addEventListener('keyup', (E) => {
+    HeldCodes.delete(E.code);
+    if(ModalCodes.delete(E.code))
+      E.stopImmediatePropagation();
+  }, true);
 
   /* A key pressed with nothing focused at all -- after a click on the page's
      margin -- is the game's: there is nothing else it could be for. */
 
   document.addEventListener('keydown', (E) => {
-    if(E.target !== document.body && E.target !== document.documentElement)
+    if(ModalOwnsInput || (E.target !== document.body && E.target !== document.documentElement))
       return;
 
     Canvas.focus({ preventScroll: true });

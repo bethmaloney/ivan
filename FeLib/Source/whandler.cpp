@@ -421,6 +421,15 @@ void ShowFPS(){ //TODO still flickers sometimes cuz of silhouette?
   }
 }
 
+#ifdef IVAN_WASM_BROWSER
+void globalwindowhandler::DiscardBufferedInput()
+{
+  KeyBuffer.clear();
+  MouseBuffer = {};
+  LastMouseEvent = {};
+}
+#endif
+
 int globalwindowhandler::GetKey(truth EmptyBuffer)
 {
   SDL_Event Event;

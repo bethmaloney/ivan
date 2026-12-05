@@ -22,7 +22,15 @@ export function Discard(): void {
   Queue.length = 0;
 }
 
-export function Install(Canvas: HTMLCanvasElement): void {
+export function Reset(): void {
+  Discard();
+  Buttons = 0;
+  Touch = undefined;
+  Position = Outside;
+  WheelRemainder = 0;
+}
+
+export function Install(Canvas: HTMLCanvasElement, Enabled: () => boolean): void {
   function Locate(E: MouseEvent): Point {
     const Box = Canvas.getBoundingClientRect();
     const X = E.clientX - Box.left;
@@ -46,11 +54,6 @@ export function Install(Canvas: HTMLCanvasElement): void {
       Queue.push(Motion);
   }
 
-  Canvas.addEventListener('pointerenter', (E) => {
-    if(E.pointerType !== 'touch')
-      Move(Locate(E));
-  });
-
   Canvas.addEventListener('pointerleave', (E) => {
     if(E.pointerType !== 'touch')
       Position = Outside;
@@ -58,12 +61,12 @@ export function Install(Canvas: HTMLCanvasElement): void {
 
   // Mouse events report each button of a chord; pointerdown/up report the first/last.
   Canvas.addEventListener('mousedown', (E) => {
-    if(E.button >= 0 && E.button < 3)
+    if(Enabled() && E.button >= 0 && E.button < 3)
       Buttons |= 1 << E.button;
   });
 
   document.addEventListener('mouseup', (E) => {
-    if(E.button < 0 || E.button >= 3)
+    if(!Enabled() || E.button < 0 || E.button >= 3)
       return;
 
     const Mask = 1 << E.button;
@@ -83,7 +86,7 @@ export function Install(Canvas: HTMLCanvasElement): void {
 
   // SDL supplied one emulated left button for the primary touch.
   Canvas.addEventListener('pointerdown', (E) => {
-    if(E.pointerType !== 'touch' || !E.isPrimary)
+    if(!Enabled() || E.pointerType !== 'touch' || !E.isPrimary)
       return;
 
     Touch = E.pointerId;
@@ -91,8 +94,9 @@ export function Install(Canvas: HTMLCanvasElement): void {
     Move(Locate(E));
   });
 
+  // A dialog close can retarget pointerenter without any motion.
   Canvas.addEventListener('pointermove', (E) => {
-    if(E.pointerType !== 'touch' || E.pointerId === Touch) {
+    if(Enabled() && (E.pointerType !== 'touch' || E.pointerId === Touch)) {
       const To = Locate(E);
 
       if(To === Outside)
@@ -103,7 +107,7 @@ export function Install(Canvas: HTMLCanvasElement): void {
   });
 
   Canvas.addEventListener('pointerup', (E) => {
-    if(E.pointerId !== Touch)
+    if(!Enabled() || E.pointerId !== Touch)
       return;
 
     Touch = undefined;
@@ -128,6 +132,9 @@ export function Install(Canvas: HTMLCanvasElement): void {
   Canvas.addEventListener('lostpointercapture', Cancel);
 
   Canvas.addEventListener('wheel', (E) => {
+    if(!Enabled())
+      return;
+
     E.preventDefault();
     const To = Locate(E);
 
