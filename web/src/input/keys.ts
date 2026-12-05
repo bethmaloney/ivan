@@ -18,9 +18,7 @@ export const Key = {
   Insert: 0x153
 } as const;
 
-/* Not keys: a request for one of the two handlers in specialkeys.cpp, which the
-   C++ side makes before queueing KEY_SPECIAL. PAGE_KEY_CTRL and PAGE_KEY_FN in
-   whandler.cpp are the same two numbers. */
+/* Handler requests, not recorded keys: ProcessPageKey queues KEY_SPECIAL after the call. */
 
 export const Ctrl = 0x10000;
 export const Fn = 0x20000;
@@ -55,9 +53,7 @@ function Keys(...Codes: number[]): Translated {
   return { keys: Codes, fullscreen: false };
 }
 
-/* The numpad is read by position. With NumLock off the browser already reports
-   these as arrows; with it on SDL sent the direction from the key and the digit
-   from the text, and a number prompt depends on the second. */
+/* Read the numpad by position. With NumLock on, number prompts also need the digit. */
 
 const Numpad: Record<string, number> = {
   Numpad1: Key.End, Numpad2: Key.Down, Numpad3: Key.PageDown,
@@ -91,9 +87,7 @@ export function Text(Value: string): number {
   return Code >= 0x20 && Code < 0x7F ? Code : 0;
 }
 
-/* Apple says whether Option is the third-level shift, as it is on a Mac, where
-   it is the only way to type `@` or `[` on several layouts. Elsewhere that
-   key is AltGr and reports itself. */
+/* On macOS Option types layout-specific characters; elsewhere AltGr identifies itself. */
 
 export function Translate(E: Pressed, Apple = false): Translated {
   if(E.isComposing || E.metaKey)

@@ -1,10 +1,4 @@
-/*
- * Tests for src/input/keys.ts. Run with: npm test
- *
- * The expected values are read out of the C++ and out of the committed
- * recordings rather than out of keys.ts, for the reason contract.test.ts parses
- * EM_JS blocks: a table checked against itself agrees with itself.
- */
+/* Take expected values from the C++ definitions and real recordings, not from the table. */
 
 import { test } from 'node:test';
 import { deepStrictEqual, strictEqual } from 'node:assert';

@@ -1,11 +1,4 @@
-/*
- * The keyboard, delivered by the page (docs/port-log.md §11).
- *
- * The corpora cannot see any of this: a replay returns from the top of GetKey
- * and never reaches the queue the page fills. So the first test is the bridge
- * between the two oracles -- it types a committed recording's keys into a real
- * browser and compares the game's own trace against that recording's golden.
- */
+/* A replay skips live input; these tests type into the real game (§11). */
 
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -28,9 +21,7 @@ async function Boot(page: Page, Query = ''): Promise<void> {
   await expect(page.locator('#veil')).toBeHidden();
 }
 
-/* One at a time, and only once the game is waiting: GET_KEY empties the buffer
-   before most prompts, so a key typed during the fade ahead of one is
-   discarded, exactly as it is natively. */
+/* Wait for the prompt: GET_KEY(true) discards keys typed during the preceding fade. */
 
 async function Press(page: Page, Keys: string[]): Promise<void> {
   for(const Each of Keys) {
@@ -61,14 +52,8 @@ test('typing the noncombat corpus reaches the state its golden records', async (
 
   expect(await Consumed(page)).toEqual(Keys);
 
-  /* The golden ends where the replay ran out of keys, which is the prompt this
-     session is now sitting at. Not compared byte for byte, because the trace is
-     also sampled at every blit and a live game blits on the wall clock where a
-     replay counts (§11.3): a live trace is a thinner sampling of the same
-     states. So: every record here is one the golden holds, in the golden's
-     order, and the last one is the golden's last -- turn, tick, level,
-     position, hit points, the item and character counters and both draw
-     counts. */
+  /* Blits sample generation less often live than in replay. Compare the states in order
+     and require the same final state, not the same sample count (§11.3). */
 
   const States = (Text: string) => Text.trim().split('\n').slice(1).map((Line) => {
     const { step: _, ...Rest } = JSON.parse(Line) as Record<string, unknown>;

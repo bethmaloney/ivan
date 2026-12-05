@@ -139,9 +139,7 @@ export function Install(): boolean {
 
   const Apple = /^(Mac|iP)/.test(navigator.platform);
 
-  /* The page's focus, not the canvas's: this only decides whether the stand-by
-     animation runs, and a game that froze while the pointer was on the mute
-     button would look broken. */
+  /* Stand-by animation depends on page focus, not which element has it. */
 
   Focused = () => document.hasFocus();
 

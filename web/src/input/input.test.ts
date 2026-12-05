@@ -1,9 +1,4 @@
-/*
- * Tests for src/input/input.ts. Run with: npm test
- *
- * The queue and the four state bits, which is everything the game reads. The
- * listeners are the browser's to test (e2e/input.spec.ts).
- */
+/* Queue and state-bit tests; the browser suite covers the listeners. */
 
 import { test, beforeEach } from 'node:test';
 import { deepStrictEqual, strictEqual } from 'node:assert';

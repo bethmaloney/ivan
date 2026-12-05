@@ -3829,8 +3829,8 @@ Whether a gamepad worked in the browser build before this is not known; nobody t
 
 ### 11.5 A keyboard test at each of the other live input reads
 
-The same inputs at seed 999 were exercised in Chromium against two assembled builds: main at
-`45f836d` (SDL keyboard) and the page keyboard. The three outcomes agreed; these cases now run in
+The same inputs at seed 999 were exercised in Chromium on main (SDL keyboard) and the page keyboard,
+then repeated after rebasing onto `1140e65`. The three outcomes agreed; these cases now run in
 `e2e/input.spec.ts`. None uses a replay or injected game state.
 
 - **Multi-turn interruption.** At full health, `h` offers to wait a number of minutes. Left alone,

@@ -30,10 +30,7 @@
 
 #include <emscripten.h>
 
-/* The keyboard is the page's on this target (docs/port-log.md §11). Pulled, not
-   pushed: both are plain synchronous reads, so nothing calls into wasm while
-   asyncify has the stack unwound. web/src/input/keys.ts has the encoding and
-   its test parses the two masks out of this file. */
+/* Pull synchronously: a DOM listener must not call into suspended wasm (§11). */
 
 #define PAGE_KEY_CTRL 0x10000
 #define PAGE_KEY_FN 0x20000
@@ -847,9 +844,7 @@ void globalwindowhandler::AddKeyToBuffer(int KeyPressed)
 
 #ifdef IVAN_WASM_BROWSER
 
-/* The modifier rules of ProcessKeyDownMessage have already been applied by the
-   page, so a code is a key to queue or one of the two handler calls. The
-   handlers still take an SDL_Keycode, which is all the translation here is. */
+/* The page already applied modifiers; only the handler calls still need SDL keycodes. */
 
 void globalwindowhandler::ProcessPageKey(int Code)
 {

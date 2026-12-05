@@ -132,10 +132,7 @@ interface IvanInput {
 
   pending(): number;
 
-  /* How many times state() has been read. GetKey reads it on every turn of its
-     wait and at no other point, so a count that has moved says the game is
-     sitting at a prompt and the next key will not be discarded as type-ahead --
-     which is what a script typing into the page has to know. */
+  /* Counts state reads; a moving count lets a script wait for an input poll. */
 
   asked(): number;
 }

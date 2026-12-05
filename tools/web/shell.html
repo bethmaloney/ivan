@@ -500,18 +500,10 @@ button:hover {
     Notice.hidden = false;
   });
 
-  /* ---- focus -----------------------------------------------------------
-     The keyboard is web/src/input's, and it listens on the canvas: a key goes
-     to the game only while the canvas has focus, and only then is its default
-     cancelled. What is here is where focus goes.
-
-     Clicking the picture should put keys back into the game, not leave them
-     with whichever button was pressed last. */
+  /* Clicking the picture returns keyboard focus to the game. */
   Canvas.addEventListener('mousedown', function () { Canvas.focus(); });
 
-  /* And so should clicking a button with the pointer. Pressed from the
-     keyboard (detail 0) the button keeps focus, or Tab would have nowhere to
-     go on from. */
+  /* Pointer activation returns focus; keyboard activation leaves the button focused. */
   function Back(Event) {
     if (Event.detail > 0)
       Canvas.focus();
