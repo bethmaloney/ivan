@@ -34,6 +34,7 @@ class action;
 class characterprototype;
 class web;
 class mindworm;
+class playerhud;
 
 struct homedata;
 struct trapdata;
@@ -645,7 +646,7 @@ class character : public entity, public id
   virtual void EditExperience(int, double, double);
   truth RawEditAttribute(double&, int) const;
   void DrawPanel(truth) const;
-  virtual int DrawStats(truth) const = 0;
+  virtual int DrawStats(playerhud*) const = 0;
   virtual int GetCarryingStrength() const = 0;
   static truth DamageTypeAffectsInventory(int);
   virtual int GetRandomStepperBodyPart() const;
@@ -1136,7 +1137,7 @@ class character : public entity, public id
   int RandomizeHurtBodyPart(ulong) const;
   virtual int RandomizeTryToUnStickBodyPart(ulong) const { return NONE_INDEX; }
   truth BodyPartIsStuck(int) const;
-  void PrintAttribute(cchar*, int, int, int) const;
+  void PrintAttribute(playerhud&, cchar*, int, int) const;
   virtual truth AllowUnconsciousness() const;
   truth CanPanic() const;
   int GetRandomBodyPart(ulong = ALL_BODYPART_FLAGS) const;

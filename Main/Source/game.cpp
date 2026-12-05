@@ -58,6 +58,7 @@
 #include "mapcompare.h"
 #include "materias.h"
 #include "message.h"
+#include "messagecover.h"
 #include "miscitem.h"
 #include "namegen.h"
 #include "nonhuman.h"
@@ -4228,6 +4229,7 @@ int game::StringQuestion(festring& Answer, cfestring& Topic, col16 Color,
                          festring::sizetype MinLetters, festring::sizetype MaxLetters,
                          truth AllowExit, stringkeyhandler KeyHandler)
 {
+  messagecover Cover;
   DrawEverythingNoBlit();
   igraph::BlitBackGround(v2(16, 6), v2(GetMaxScreenXSize() << 4, 23)); // pos may be incorrect!
   SRegionAroundDeny();
@@ -4239,6 +4241,7 @@ int game::StringQuestion(festring& Answer, cfestring& Topic, col16 Color,
 
 long game::NumberQuestion(cfestring& Topic, col16 Color, truth ReturnZeroOnEsc)
 {
+  messagecover Cover;
   DrawEverythingNoBlit();
   igraph::BlitBackGround(v2(16, 6), v2(GetMaxScreenXSize() << 4, 23));
   SRegionAroundDeny();
@@ -4251,6 +4254,7 @@ long game::NumberQuestion(cfestring& Topic, col16 Color, truth ReturnZeroOnEsc)
 long game::ScrollBarQuestion(cfestring& Topic, long BeginValue, long Step, long Min, long Max, long AbortValue,
                              col16 TopicColor, col16 Color1, col16 Color2, void (*Handler)(long))
 {
+  messagecover Cover;
   DrawEverythingNoBlit();
   igraph::BlitBackGround(v2(16, 6), v2(GetMaxScreenXSize() << 4, 23));
   SRegionAroundDeny();

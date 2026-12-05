@@ -38,6 +38,7 @@
 #include "script.h"
 #include "specialkeys.h"
 #include "message.h"
+#include "playerhud.h"
 #include "namegen.h"
 #include "proto.h"
 #include "audio.h"
@@ -127,6 +128,7 @@ int main(int argc, char** argv)
     std::cout << "--draw-list [file] Write every draw command of every map render to file as text. " << std::endl;
     std::cout << "--state-trace [file] Write the state digest as JSONL to file: one record per player turn, with the player's stats and a hash per region of the game state. " << std::endl;
     std::cout << "--message-trace [file] Write visible message-log changes as JSONL. " << std::endl;
+    std::cout << "--hud-trace [file]     Write visible player HUD changes as JSONL. " << std::endl;
     std::cout << "--seed [number] Pin the random number seed. Continuing a saved game ignores this, as the seed is stored in the save. " << std::endl;
     std::cout << "--visual-seed [number|random] Seed the presentation generator, which decides no game state. Fixed by default so frames reproduce; 'random' is the arm that checks nothing leaks from it. " << std::endl;
     std::cout << "--shot [file.png] Write the screen to a PNG when the run ends, plus a .txt sidecar holding every string on it. " << std::endl;
@@ -186,6 +188,7 @@ int main(int argc, char** argv)
   devcons::Init();
   definesvalidator::init();
   msgsystem::Init();
+  playerhud::Init();
   protosystem::Initialize();
   igraph::LoadMenu();
   game::PrepareStretchRegionsLazy();
@@ -264,6 +267,7 @@ int main(int argc, char** argv)
   }
 
   msgsystem::DeInit();
+  playerhud::DeInit();
   harness::Shutdown();
 
   return 0;

@@ -2609,18 +2609,18 @@ void humanoid::EditExperience(int Identifier, double Value, double Speed)
     ABORT("Illegal humanoid attribute %d experience edit request!", Identifier);
 }
 
-int humanoid::DrawStats(truth AnimationDraw) const
+int humanoid::DrawStats(playerhud* HUD) const
 {
-  DrawSilhouette(AnimationDraw);
+  DrawSilhouette(!HUD);
 
-  if(AnimationDraw)
+  if(!HUD)
     return 15;
 
-  int PanelPosX = RES.X - 96, PanelPosY = 15;
-  PrintAttribute("AStr", ARM_STRENGTH, PanelPosX, PanelPosY++);
-  PrintAttribute("LStr", LEG_STRENGTH, PanelPosX, PanelPosY++);
-  PrintAttribute("Dex", DEXTERITY, PanelPosX, PanelPosY++);
-  PrintAttribute("Agi", AGILITY, PanelPosX, PanelPosY++);
+  int PanelPosY = 15;
+  PrintAttribute(*HUD, "AStr", ARM_STRENGTH, PanelPosY++);
+  PrintAttribute(*HUD, "LStr", LEG_STRENGTH, PanelPosY++);
+  PrintAttribute(*HUD, "Dex", DEXTERITY, PanelPosY++);
+  PrintAttribute(*HUD, "Agi", AGILITY, PanelPosY++);
   return PanelPosY;
 }
 

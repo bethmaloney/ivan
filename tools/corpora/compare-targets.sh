@@ -126,6 +126,14 @@ else
   FAILED=1
 fi
 
+if IVAN_BIN=$A sh "$HERE/hud/replay.sh" "$WORK/hud/a" && \
+   IVAN_BIN=$B sh "$HERE/hud/replay.sh" "$WORK/hud/b" && \
+   diff -u "$WORK/hud/a/hud.jsonl" "$WORK/hud/b/hud.jsonl"; then
+  echo "player HUD: semantic traces agree"
+else
+  FAILED=1
+fi
+
 if [ "$SPLIT" -ne 0 ]; then
   echo "the frame hash and the list hash disagree on $SPLIT corpora" >&2
 fi

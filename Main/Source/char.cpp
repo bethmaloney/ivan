@@ -29,6 +29,7 @@
 #include "specialkeys.h"
 #include "mapcompare.h"
 #include "harness.h"
+#include "playerhud.h"
 
 //#define DBGMSG_V2
 #include "dbgmsgproj.h"
@@ -6325,28 +6326,26 @@ void character::DrawPanel(truth AnimationDraw) const
 {
   if(AnimationDraw)
   {
-    DrawStats(true);
+    DrawStats(nullptr);
     return;
   }
 
   igraph::BlitBackGround(v2(19 + (game::GetMaxScreenXSize() << 4), 0),
                          v2(RES.X - 19 - (game::GetMaxScreenXSize() << 4), RES.Y));
-  igraph::BlitBackGround(v2(16, 45 + (game::GetMaxScreenYSize() << 4)),
-                         v2(game::GetMaxScreenXSize() << 4, 9));
-  FONT->Printf(DOUBLE_BUFFER, v2(16, 45 + (game::GetMaxScreenYSize() << 4)), WHITE, "%s", GetPanelName().CStr());
+  playerhud HUD(GetPanelName());
   game::UpdateAttributeMemory();
-  int PanelPosX = RES.X - 96;
-  int PanelPosY = DrawStats(false);
-  PrintAttribute("End", ENDURANCE, PanelPosX, PanelPosY++);
-  PrintAttribute("Per", PERCEPTION, PanelPosX, PanelPosY++);
-  PrintAttribute("Int", INTELLIGENCE, PanelPosX, PanelPosY++);
-  PrintAttribute("Wis", WISDOM, PanelPosX, PanelPosY++);
-  PrintAttribute("Will", WILL_POWER, PanelPosX, PanelPosY++);
-  PrintAttribute("Cha", CHARISMA, PanelPosX, PanelPosY++);
-  PrintAttribute("Mana", MANA, PanelPosX, PanelPosY++);
-  FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10), WHITE, "Ht   %d cm", GetSize());
-  FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10), WHITE, "Wt   %d kg", GetTotalCharacterWeight());
+  int PanelPosY = DrawStats(&HUD);
+  PrintAttribute(HUD, "End", ENDURANCE, PanelPosY++);
+  PrintAttribute(HUD, "Per", PERCEPTION, PanelPosY++);
+  PrintAttribute(HUD, "Int", INTELLIGENCE, PanelPosY++);
+  PrintAttribute(HUD, "Wis", WISDOM, PanelPosY++);
+  PrintAttribute(HUD, "Will", WILL_POWER, PanelPosY++);
+  PrintAttribute(HUD, "Cha", CHARISMA, PanelPosY++);
+  PrintAttribute(HUD, "Mana", MANA, PanelPosY++);
+  HUD.Stat(PanelPosY++, WHITE, "Ht", festring() << GetSize() << " cm", 5);
+  HUD.Stat(PanelPosY++, WHITE, "Wt", festring() << GetTotalCharacterWeight() << " kg", 5);
   ++PanelPosY;
+  const col16 HealthColor = IsInBadCondition() ? RED : WHITE;
   if(ivanconfig::UseDescriptiveHP())
   {
     // Display health level description.
@@ -6358,87 +6357,79 @@ void character::DrawPanel(truth AnimationDraw) const
       festring Desc2;
       festring::SplitString(DescHP, Desc2, 11);
 
-      FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10),
-                   IsInBadCondition() ? RED : WHITE, "%s", Desc2.CStr());
-      FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10),
-                   IsInBadCondition() ? RED : WHITE, " %s", DescHP.CStr());
+      HUD.Line(PanelPosY++, HealthColor, Desc2.CStr());
+      HUD.Line(PanelPosY++, HealthColor, (festring(" ") << DescHP).CStr());
     }
     else
-      FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10),
-                   IsInBadCondition() ? RED : WHITE, "%s", DescHP.CStr());
+      HUD.Line(PanelPosY++, HealthColor, DescHP.CStr());
   }
   else // Normal numeric HP.
   {
-    FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10),
-                 IsInBadCondition() ? RED : WHITE, "HP: %d/%d", GetHP(), GetMaxHP());
+    HUD.Stat(PanelPosY++, HealthColor, "HP:", festring() << GetHP() << '/' << GetMaxHP(), 4);
   }
   ++PanelPosY;
-  FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10), WHITE, "Gold: %ld", GetMoney());
+  HUD.Stat(PanelPosY++, WHITE, "Gold:", festring() << GetMoney(), 6);
   ++PanelPosY;
 
   if(game::IsInWilderness())
-    FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10), WHITE, "Wilderness");
+    HUD.Line(PanelPosY++, WHITE, "Wilderness");
   else
-    FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10), WHITE, "%s",
-                 game::GetCurrentDungeon()->GetShortLevelDescription(game::GetCurrentLevelIndex()).CapitalizeCopy().CStr());
+    HUD.Line(PanelPosY++, WHITE,
+             game::GetCurrentDungeon()->GetShortLevelDescription(game::GetCurrentLevelIndex()).CapitalizeCopy().CStr());
 
   ivantime Time;
   game::GetTime(Time);
-  FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10), WHITE, "Day  %d", Time.Day);
-  FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10), WHITE, "Time %d:%s%d", Time.Hour,
-                                                                                      Time.Min < 10 ? "0" : "",
-                                                                                      Time.Min);
-  FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10), WHITE, "Turn %ld", game::GetTurn());
+  HUD.Stat(PanelPosY++, WHITE, "Day", festring() << Time.Day, 5);
+  HUD.Stat(PanelPosY++, WHITE, "Time",
+           festring() << Time.Hour << ':' << (Time.Min < 10 ? "0" : "") << Time.Min, 5);
+  HUD.Stat(PanelPosY++, WHITE, "Turn", festring() << game::GetTurn(), 5);
 
   ++PanelPosY;
 
   if(GetAction())
-    FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10), WHITE, "%s",
-                 festring(GetAction()->GetDescription()).CapitalizeCopy().CStr());
+    HUD.Line(PanelPosY++, WHITE, festring(GetAction()->GetDescription()).CapitalizeCopy().CStr());
 
   for(int c = 0; c < STATES; ++c)
     if(!(StateData[c].Flags & SECRET)
        && StateIsActivated(1 << c)
        && (1 << c != HASTE || !StateIsActivated(SLOW))
        && (1 << c != SLOW || !StateIsActivated(HASTE)))
-      FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10),
-                   (1 << c) & EquipmentState || TemporaryStateCounter[c] >= PERMANENT ? BLUE : WHITE,
-                   "%s", StateData[c].Description);
+      HUD.Line(PanelPosY++,
+               (1 << c) & EquipmentState || TemporaryStateCounter[c] >= PERMANENT ? BLUE : WHITE,
+               StateData[c].Description);
 
   static cchar* HungerStateStrings[] = { "Starving!", "Very hungry", "Hungry", "", "Satiated", "Bloated", "Overfed!" };
   static cpackcol16 HungerStateColors[] = { RED, RED, YELLOW, 0, WHITE, WHITE, YELLOW };
   int HungerState = GetHungerState();
   if(HungerState != NOT_HUNGRY)
-    FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10),
-                 HungerStateColors[HungerState], HungerStateStrings[HungerState]);
+    HUD.Line(PanelPosY++, HungerStateColors[HungerState], HungerStateStrings[HungerState]);
 
   static cchar* BurdenStateStrings[] = { "Overload!", "Stressed", "Burdened" };
   static cpackcol16 BurdenStateColors[] = { RED, RED, YELLOW };
   int BurdenState = GetBurdenState();
   if(BurdenState != UNBURDENED)
-    FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10),
-                 BurdenStateColors[BurdenState], BurdenStateStrings[BurdenState]);
+    HUD.Line(PanelPosY++, BurdenStateColors[BurdenState], BurdenStateStrings[BurdenState]);
 
   static cchar* TirednessStateStrings[] = { "Fainting!", "Exhausted" };
   static cpackcol16 TirednessStateColors[] = { RED, YELLOW };
   int TirednessState = GetTirednessState();
   if(TirednessState != UNTIRED)
-    FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10),
-                 TirednessStateColors[TirednessState], TirednessStateStrings[TirednessState]);
+    HUD.Line(PanelPosY++, TirednessStateColors[TirednessState], TirednessStateStrings[TirednessState]);
 
   if(game::IsInWilderness() && game::PlayerHasBoat() && IsSwimming())
   {
-    FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10), WHITE, "On Ship");
+    HUD.Line(PanelPosY++, WHITE, "On Ship");
   }
 
   if(game::PlayerIsRunning())
   {
-    FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10), WHITE, GetRunDescriptionLine(0));
+    HUD.Line(PanelPosY++, WHITE, GetRunDescriptionLine(0));
     cchar* SecondLine = GetRunDescriptionLine(1);
 
     if(SecondLine[0] != '\0')
-      FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY++ * 10), WHITE, SecondLine);
+      HUD.Line(PanelPosY++, WHITE, SecondLine);
   }
+  HUD.Finish();
 }
 
 void character::CalculateDodgeValue()
@@ -12401,23 +12392,12 @@ truth character::BodyPartIsStuck(int I) const
   return false;
 }
 
-void character::PrintAttribute(cchar* Desc, int I, int PanelPosX, int PanelPosY) const
+void character::PrintAttribute(playerhud& HUD, cchar* Desc, int I, int PanelPosY) const
 {
   int Attribute = GetAttribute(I);
   int NoBonusAttribute = GetAttribute(I, false);
   col16 C = game::GetAttributeColor(I);
-  festring String = Desc;
-  String.Resize(5);
-  String << Attribute;
-  String.Resize(8);
-  FONT->Printf(DOUBLE_BUFFER, v2(PanelPosX, PanelPosY * 10), C, String.CStr());
-
-  if(Attribute != NoBonusAttribute)
-  {
-    int Where = PanelPosX + ((String.GetSize() + 1) << 3);
-    FONT->Printf(DOUBLE_BUFFER, v2(Where, PanelPosY * 10), LIGHT_GRAY,
-                 "%d", NoBonusAttribute);
-  }
+  HUD.Attribute(PanelPosY, C, Desc, Attribute, NoBonusAttribute);
 }
 
 truth character::AllowUnconsciousness() const

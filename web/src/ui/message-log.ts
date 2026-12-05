@@ -1,4 +1,5 @@
 import * as Query from '../platform/query.ts';
+import { FitLines } from './overlay.ts';
 
 interface Snapshot {
   anchor: number;
@@ -16,18 +17,7 @@ export function Install(): IvanMessageLog | undefined {
   if(!Region || !Query.Enabled('page'))
     return;
 
-  const FitLines = () => {
-    for(const Line of Region.children) {
-      const Text = Line.firstElementChild as HTMLElement;
-      const Width = Text.offsetWidth;
-      // Keep each legacy row intact even if proportional glyphs run wider.
-      Text.style.transform = Width > Line.clientWidth
-        ? `scaleX(${Line.clientWidth / Width})` : '';
-    }
-  };
-
-  new ResizeObserver(FitLines).observe(Region);
-  document.fonts.addEventListener('loadingdone', FitLines);
+  const Fit = FitLines(Region);
 
   return {
     show(Json, X, Y, Width, Height, ScreenWidth, ScreenHeight) {
@@ -54,7 +44,7 @@ export function Install(): IvanMessageLog | undefined {
         + `width:${100 * Width / ScreenWidth}%;height:${100 * Height / ScreenHeight}%;`
         + `--log-width:${Width};--log-height:${Height}`;
       Region.hidden = false;
-      FitLines();
+      Fit();
     },
     hide() {
       Region.hidden = true;

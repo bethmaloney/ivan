@@ -555,14 +555,14 @@ void nonhumanoid::EditExperience(int Identifier, double Value, double Speed)
     ABORT("Illegal nonhumanoid attribute %d experience edit request!", Identifier);
 }
 
-int nonhumanoid::DrawStats(truth AnimationDraw) const
+int nonhumanoid::DrawStats(playerhud* HUD) const
 {
-  if(AnimationDraw)
+  if(!HUD)
     return 3;
 
-  int PanelPosX = RES.X - 96, PanelPosY = 3;
-  PrintAttribute("Str", ARM_STRENGTH, PanelPosX, PanelPosY++);
-  PrintAttribute("Agi", AGILITY, PanelPosX, PanelPosY++);
+  int PanelPosY = 3;
+  PrintAttribute(*HUD, "Str", ARM_STRENGTH, PanelPosY++);
+  PrintAttribute(*HUD, "Agi", AGILITY, PanelPosY++);
   return PanelPosY;
 }
 

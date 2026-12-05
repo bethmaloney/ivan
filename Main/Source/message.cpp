@@ -25,6 +25,7 @@
 #include "iconf.h"
 #include "message.h"
 #include "messagecover.h"
+#include "uisnapshot.h"
 #include "festring.h"
 #include "felist.h"
 #include "game.h"
@@ -47,10 +48,9 @@ truth msgsystem::MessagesChanged = true;
 bitmap* msgsystem::QuickDrawCache = 0;
 int msgsystem::LastMessageLines;
 
-extern bool bDrawMapOverlayEnabled;
-
 namespace
 {
+  using uisnapshot::AppendJSONString;
   constexpr int LogX = 13;
   constexpr uint LogRows = 8;
   bool PublishLog = false;
@@ -94,27 +94,6 @@ namespace
     return End && (*End == ' ' || *End == '\0') ? End - Text : 0;
   }
 
-  void AppendJSONString(std::string& Log, const char* Text, size_t Size)
-  {
-    Log += '"';
-    for(size_t I = 0; I < Size; ++I)
-    {
-      const unsigned char C = Text[I];
-      if(C == '"' || C == '\\')
-        Log += '\\';
-      if(C < 32)
-      {
-        constexpr char Hex[] = "0123456789abcdef";
-        Log += "\\u00";
-        Log += Hex[C >> 4];
-        Log += Hex[C & 15];
-      }
-      else
-        Log += static_cast<char>(C);
-    }
-    Log += '"';
-  }
-
   std::string MakeSnapshot(const std::vector<felist::quickrow>& Rows, uint Anchor)
   {
     std::string Log = "{\"anchor\":" + std::to_string(Anchor) + ",\"rows\":[";
@@ -136,10 +115,7 @@ namespace
   void PresentLog(bitmap*)
   {
     // A legacy screen invalidates the old draw even if it has already closed.
-    const bool Visible = LogDrawn && DrawGeneration == messagecover::Generation()
-                         && !messagecover::Active() && game::IsRunning()
-                         && !game::IsGenerating() && !game::IsQuestionMode()
-                         && !bDrawMapOverlayEnabled;
+    const bool Visible = LogDrawn && uisnapshot::CanPresent(DrawGeneration);
     if(!Visible)
       LogDrawn = false;
     const auto& Next = Visible ? Snapshot : EmptySnapshot;

@@ -112,6 +112,20 @@ else
   FAILED=1
 fi
 
+if sh "$HERE/hud/replay.sh" "$WORK/hud"; then
+  if [ "$UPDATE" -eq 1 ]; then
+    cp "$WORK/hud/hud.jsonl" "$HERE/hud/panel.hud.jsonl"
+    echo "player HUD: golden updated"
+  elif diff -u "$HERE/hud/panel.hud.jsonl" "$WORK/hud/hud.jsonl"; then
+    echo "player HUD: matches semantic golden"
+  else
+    FAILED=1
+  fi
+else
+  echo "player HUD: replay failed" >&2
+  FAILED=1
+fi
+
 combat=$WORK/combat-animation
 reference=$combat/1
 printf 'combat-animation options: comparing game and state traces\n'

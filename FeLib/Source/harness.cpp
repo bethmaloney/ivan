@@ -69,6 +69,7 @@ static std::ofstream DrawListFile;   /* --draw-list, the commands themselves */
 static std::ofstream StateTraceFile; /* the state digest */
 static std::ofstream MessageTraceFile;
 static std::ofstream VisualTraceFile;
+static std::ofstream HUDTraceFile;
 
 truth harness::IsTracingMessages()
 {
@@ -80,6 +81,18 @@ void harness::TraceMessages(cchar* Snapshot)
   MessageTraceFile << Snapshot << '\n';
   MessageTraceFile.flush();
 }
+
+truth harness::IsTracingHUD()
+{
+  return HUDTraceFile.is_open();
+}
+
+void harness::TraceHUD(cchar* Snapshot)
+{
+  HUDTraceFile << Snapshot << '\n';
+  HUDTraceFile.flush();
+}
+
 static std::ifstream ReplayFile;
 
 static cchar* ReplayFileName = 0;
@@ -489,6 +502,7 @@ void harness::ParseArgs(int argc, char** argv)
   cchar* DrawListName = 0;
   cchar* StateTraceName = 0;
   cchar* MessageTraceName = 0;
+  cchar* HUDTraceName = 0;
   cchar* TextName = 0;
 
   for(int c = 1; c < argc; ++c)
@@ -513,6 +527,8 @@ void harness::ParseArgs(int argc, char** argv)
       StateTraceName = NextArg(argc, argv, c);
     else if(Arg == "--message-trace")
       MessageTraceName = NextArg(argc, argv, c);
+    else if(Arg == "--hud-trace")
+      HUDTraceName = NextArg(argc, argv, c);
     else if(Arg == "--shot")
       ShotName = NextArg(argc, argv, c);
     else if(Arg == "--shot-dir")
@@ -564,8 +580,8 @@ void harness::ParseArgs(int argc, char** argv)
   }
 
   if(!RecordName && !ReplayName && !TraceName && !FrameTraceName && !StateTraceName
-     && !DrawTraceName && !DrawListName && !MessageTraceName && !SeedOverrideSet
-     && !ShotName && !ShotDirName && !TextName && !VisualCheckpointDir)
+     && !DrawTraceName && !DrawListName && !MessageTraceName && !HUDTraceName
+     && !SeedOverrideSet && !ShotName && !ShotDirName && !TextName && !VisualCheckpointDir)
     return;
 
   /* Before anything is opened: the first open would already have truncated the
@@ -596,12 +612,15 @@ void harness::ParseArgs(int argc, char** argv)
   {
     RejectSameFile("--draw-trace", DrawTraceName, Other[c][0], Other[c][1]);
     RejectSameFile("--message-trace", MessageTraceName, Other[c][0], Other[c][1]);
+    RejectSameFile("--hud-trace", HUDTraceName, Other[c][0], Other[c][1]);
 
     if(c + 1 < sizeof(Other) / sizeof(*Other))
       RejectSameFile("--draw-list", DrawListName, Other[c][0], Other[c][1]);
   }
 
   RejectSameFile("--message-trace", MessageTraceName, "--draw-trace", DrawTraceName);
+  RejectSameFile("--hud-trace", HUDTraceName, "--draw-trace", DrawTraceName);
+  RejectSameFile("--hud-trace", HUDTraceName, "--message-trace", MessageTraceName);
 
   /* The shot sidecar is derived from the shot name, so a shot called foo.txt
      would have its own text layer overwrite it, and one called foo.rec would
@@ -626,6 +645,7 @@ void harness::ParseArgs(int argc, char** argv)
     RejectSameFile("--shot sidecar", Sidecar.c_str(), "--text", TextName);
     RejectSameFile("--shot sidecar", Sidecar.c_str(), "--draw-trace", DrawTraceName);
     RejectSameFile("--shot sidecar", Sidecar.c_str(), "--message-trace", MessageTraceName);
+    RejectSameFile("--shot sidecar", Sidecar.c_str(), "--hud-trace", HUDTraceName);
     RejectSameFile("--shot sidecar", Sidecar.c_str(), "--draw-list", DrawListName);
   }
 
@@ -642,6 +662,7 @@ void harness::ParseArgs(int argc, char** argv)
 
       RejectSameFile("--visual-checkpoints", Path.c_str(), "--draw-trace", DrawTraceName);
       RejectSameFile("--visual-checkpoints", Path.c_str(), "--message-trace", MessageTraceName);
+      RejectSameFile("--visual-checkpoints", Path.c_str(), "--hud-trace", HUDTraceName);
       RejectSameFile("--visual-checkpoints", Path.c_str(), "--shot", ShotName);
     }
 
@@ -692,6 +713,13 @@ void harness::ParseArgs(int argc, char** argv)
     MessageTraceFile.open(MessageTraceName);
     if(!MessageTraceFile.is_open())
       Fail(festring("cannot open message trace: ") << MessageTraceName);
+  }
+
+  if(HUDTraceName)
+  {
+    HUDTraceFile.open(HUDTraceName);
+    if(!HUDTraceFile.is_open())
+      Fail(festring("cannot open HUD trace: ") << HUDTraceName);
   }
 
   if(TextName)
@@ -775,6 +803,8 @@ void harness::Shutdown()
 
   if(MessageTraceFile.is_open())
     MessageTraceFile.close();
+  if(HUDTraceFile.is_open())
+    HUDTraceFile.close();
 
   if(DrawListFile.is_open())
     DrawListFile.close();
