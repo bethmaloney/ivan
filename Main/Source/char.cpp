@@ -27,6 +27,8 @@
 #include "lterras.h"
 #include "gods.h"
 #include "specialkeys.h"
+#include "mapcompare.h"
+#include "harness.h"
 
 //#define DBGMSG_V2
 #include "dbgmsgproj.h"
@@ -2854,6 +2856,24 @@ void character::AutoPlayAIDebugDrawSquareRect(v2 v2SqrPos, col16 color, int iPri
   static int iSubBorder;iSubBorder=bWide?3:2;
   if(game::OnScreen(v2SqrPos)){
     v2ScrPos=game::CalculateScreenCoordinates(v2SqrPos);
+
+#ifdef IVAN_WASM_BROWSER
+    const blitdata Outline = { DOUBLE_BUFFER, { 0, 0 }, v2ScrPos + v2(iAddPos, iAddPos),
+        v2ScrPos + v2(TILE_SIZE-iSubBorder, TILE_SIZE-iSubBorder), { 0 }, color, uint(bWide) };
+    mapcompare::Backing("rect", nullptr, Outline);
+    if(iPrintIndex >= 0 && mapcompare::TrackingBacking(DOUBLE_BUFFER))
+    {
+      // Supply only the wizard label's ink, never a crop of the double buffer.
+      bitmap Ink(v2(8 * 10 + 1, 9), TRANSPARENT_COLOR);
+      const truth TraceText = harness::CapturingText;
+      harness::CapturingText = false;
+      FONT->Printf(&Ink, v2(0, 0), DARK_GRAY, "%d", iPrintIndex);
+      harness::CapturingText = TraceText;
+      const blitdata Label = { DOUBLE_BUFFER, { 0, 0 }, v2ScrPos + v2(1, 5),
+          Ink.GetSize(), { 0 }, TRANSPARENT_COLOR, 0 };
+      mapcompare::Backing("mask", &Ink, Label);
+    }
+#endif
 
     DOUBLE_BUFFER->DrawRectangle(
         v2ScrPos.X+iAddPos, v2ScrPos.Y+iAddPos,

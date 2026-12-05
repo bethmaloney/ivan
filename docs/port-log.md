@@ -3756,32 +3756,49 @@ compares against is not an oracle.
 ### 10.8 The live offscreen map comparison
 
 Phase C starts with a shadow, not presentation. Only the browser target calls the probe. The
-disabled path caches a negative render index and does no source copies, software crop reads,
-WebGL work or GPU readback. With an explicit start index, `drawlist::Flush` sends commands before
+disabled path caches a sentinel and does no source copies, software reads, WebGL work or GPU
+readback. With an explicit opt-in, `drawlist::Flush` sends commands before
 the software replay. Each external source is uploaded from the current WASM RGB565 and optional
 alpha/priority planes for that command's rectangle. Its version is its occurrence in an ordered
 flush, not the address of the bitmap. An alias cut lets the C++ writer mutate `FlagBuffer` only
 after both renderers have consumed the old version. The map and character scratch tile are
 separate render targets on the GPU; neither software plane is a draw source.
 
-The comparator reads the software crop after the last flush, before the panel, messages and
-cursors. It also checks the next software crop before drawing to reject external changes in the
-interval. The GPU carries only that audited rectangle across windows. Everything outside it and
-the scratch tile start each window undefined. Opaque draws establish colour; composition
-propagates unknown inputs rather than declaring matching default pixels. Retained means a known
-pixel not addressed by any map draw rectangle this window. Priority coverage counts defined,
-addressed crop pixels carrying an admit/reject mark from the compositing path, not the number of
-priority tests performed.
+The whole-map comparator reads the software reference after the last flush, before the panel,
+messages and cursors. The map persists across renders; scratch starts undefined. An area redraw
+can paint the backdrop, border and black unexplored region between windows. Cursors and wizard
+route decorations also write into the same software bitmap, and some of that ink survives the
+next map window. The probe mirrors those backing writes from their geometry and sources, including
+the wizard's labels rasterized separately into transparent scratch. It never uploads the
+software map. This models the old backing bitmap for comparison; the visible switch must
+layer the overlays instead. An off-list read of the software map disables further source
+uploads, since a later external bitmap could otherwise carry oracle pixels into the shadow.
 
-The shader implements the bounded untransformed blit, mask, lighting, alpha/priority, fill and
-character-composite path. It uses integer `RGBA16UI` and RGB565's native `/256` floor interpolation,
-not normalized blending. Clipped/transformed blits, rectangles, conditional reads from shadow
-targets and observed off-list target reads/writes are not supported. World map, UI and cursor
-drawing, scaling, and C++ sprite construction (including `BlitAndCopyAlpha`) remain outside the
-shader. The probe needs `OffscreenCanvas` WebGL2 and working integer framebuffer blit/readback.
-No physical GPU/other-browser coverage or performance conclusion: it currently uploads per
-command and draws then copies each affected rectangle. SDL remains authoritative on errors and
-while the probe is running, including its presentation yield.
+All draw-list ops, including native clip-before-transform, thin and wide rectangles, and opaque,
+masked and alpha/priority composition, use integer `RGBA16UI` and RGB565's `/256` floor
+interpolation, not normalized blending. Particles and lightning use the final pixel locations
+chosen by C++, between windows. C++ sprite construction (including `BlitAndCopyAlpha`) stays
+upstream of the renderer; it supplies source planes, not the result. A retained pixel is a
+defined pixel outside the footprint of this window's commands. Priority coverage counts defined
+pixels tagged by the compositing path, not tests performed.
+
+The full sweep checks the map rectangle at each recorded render, not the whole SDL canvas.
+Menus, text, overlays and scaling have not crossed. The probe needs `OffscreenCanvas` WebGL2 and
+integer framebuffer blit/readback; Chromium/SwiftShader results are not physical GPU performance
+or other-browser coverage. See the [visible switch plan](webgl-map-switch.md).
+
+On the local packaged Chromium/SwiftShader run, all 4,346 area draws were exact:
+
+| Recording | Renders (world) | RGB565 pixels matched / compared | First mismatch | Unsupported commands |
+|---|---:|---:|---|---:|
+| `noncombat` | 5 (4) | 1,333,248 / 1,333,248 | none | 0 |
+| `autoplay-200` | 448 (4) | 96,595,968 / 96,595,968 | none | 0 |
+| `autoplay-2000` | 3,884 (6) | 835,602,432 / 835,602,432 | none | 0 |
+| `pointer/map-and-menu` | 9 (4) | 2,193,408 / 2,193,408 | none | 0 |
+
+The longest full sweep took 53 seconds locally; all four run in the packaged browser CI check.
+A separate replay generated 99 lightning pixel locations in four draws and ten particle
+locations in one draw, all matching the software effect. It is not a new gameplay golden.
 
 ## 11. Input out of SDL
 
@@ -3940,6 +3957,12 @@ then repeated after rebasing onto `1140e65`. The three outcomes agreed; these ca
 `iTimeout` but never passes it to `SetKeyTimeout`. Waiting for the advertised one-second timer on
 main produced no new recorded key in 2.5 seconds. A physical period exercises the stop path without
 repairing this pre-existing gameplay issue as part of the keyboard port.
+
+The browser's present boundary now yields explicitly, after `SDL_RenderPresent`. The Emscripten
+SDL hint disables the swap's internal yield only for that call: leaving the hint set would also
+disable yielding in `SDL_Delay`, which the blocking menu still needs. The yield spec queues a DOM
+event from a timer after each loop's empty input poll, so neither a prequeued key nor the SDL
+swap's old yield can satisfy the death and rest checks.
 
 ### 11.6 The pointer, delivered by the page
 

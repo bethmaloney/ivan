@@ -39,7 +39,7 @@ export const Bridges: Record<string, Bridge> = {
 
   ivanMapCompare: {
     source: 'FeLib/Source/mapcompare.cpp',
-    methods: ['firstRender', 'begin', 'flush', 'draw', 'cut', 'end']
+    methods: ['firstRender', 'begin', 'flush', 'draw', 'cut', 'end', 'effect', 'finish']
   }
 };
 

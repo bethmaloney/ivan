@@ -203,29 +203,25 @@ packaged Wasm, including fullscreen, overlay isolation and a primary tap (§11.6
 
 ## Offscreen map comparison — `src/mapcompare/`
 
-`?mapcompare=3814` shadows map render 3814 and the next two. It is off by default; SDL still
-presents the visible game in either case. In the console, `ivanMapCompare.stats()` reports whether
-the probe is waiting, capturing, complete, or unsupported. `complete` means it took all three
-samples, not that every pixel matched. Each frame reports its defined/undefined and retained
-pixel counts, mismatches, the first differing framebuffer coordinate and both packed RGB565
-words. For a valid full comparison, require `undefinedPixels === 0` and `mismatches === 0` in
-all three frames.
+`?mapcompare=all` compares every pixel in the logical map rectangle at the end of each area
+draw, including the world map. It is off by default; SDL still presents the visible game.
+`ivanMapCompare.stats()` reports the checked and exact renders and pixels, undefined pixels,
+unsupported op counts, and the first failure (frame, x/y, RGB565 words, and the last command
+whose destination intersects that pixel, if any). `complete` means the replay exhausted, not
+that it matched. The expected render and command counts come from the C++ draw recorder.
 
-Coordinates are unscaled, top-left framebuffer pixels. The default 112×32 crop starts at
-`(480,240)` and is for the Underwater Tunnel fixture. `&mapcrop=x,y,width,height` fixes a different
-crop for all three renders (maximum 8,192 pixels). Select dungeon renders at a stable camera and
-level, with a crop away from cursors and UI. Untouched pixels are counted as retained only if
-the shadow already defined them; it begins with no known pixels. A documented off-list barrier,
-camera/level change, or changed software crop between windows stops the comparison instead of
-seeding it from the software framebuffer.
+After assembling `dist/`, run `cd web && npm run e2e -- mapcompare`. The browser CI job runs the
+same check: the four unmodified keyboard/pointer recordings are staged in real WASM MEMFS and
+replayed to exhaustion in Chromium/ANGLE SwiftShader. The full sweep uses `--headless` to skip
+uploading the SDL texture; it still draws the same software reference bitmap. The effects fixture
+zaps two wands to exercise lightning and particles between map windows. A separate test runs the
+visible SDL canvas and attaches a screenshot.
 
-After assembling `dist/` as above, run `cd web && npm run e2e -- mapcompare.spec.ts`. The spec
-stages the committed `autoplay-2000.rec` in the real browser game's MEMFS and attaches the three
-frame metrics and an SDL canvas screenshot. It uses Chromium/ANGLE SwiftShader. The
-`mapcontrol=unlit` and `mapcontrol=discard-map` arms deliberately break lighting and persistence.
-A separate four-pixel fixture exercises the priority-reject branch the live crop does not reach.
-See [port log §10.8](../docs/port-log.md#108-the-live-offscreen-map-comparison) for the seam and
-what a match does not establish.
+`?mapcompare=3814` still selects three consecutive renders of the Underwater Tunnel control crop
+at `(480,240)`; `&mapcrop=x,y,width,height` changes that rectangle. `mapcontrol=unlit` and
+`mapcontrol=discard-map` deliberately break lighting and persistence, and the priority fixture
+deliberately removes two-nibble rejection. See [port log §10.8](../docs/port-log.md#108-the-live-offscreen-map-comparison)
+for the seam and [the switch plan](../docs/webgl-map-switch.md) for what remains.
 
 ## Sound effects — `src/audio/sfx.ts`
 
