@@ -162,11 +162,11 @@ from there, which is how a five-draw difference becomes 36 more turns on
 `autoplay-200` and 209 more on `autoplay-2000`.
 
 `compare-configs.sh` is the check that says the property was actually bought:
-every corpus now ends on the same `grng` at all six `DungeonGfxScale` values,
-where before `autoplay-200` ended at 1,714,427 at scales 1-5 against 1,813,687
-at 6. Read that narrowly — it is one integer per corpus, over four recordings,
-at one window size, with `EnhancedLights` pinned off, and §6.10a is the list of
-what it still cannot see.
+the old sweep checked only the final `grng`; before the fix `autoplay-200`
+ended at 1,714,427 at scales 1–5 against 1,813,687 at 6. The current sweep
+compares both game and state traces byte for byte at all thirteen display
+settings. It samples the game trace at game steps and replay input boundaries
+instead of blits, which a different viewport can skip (§10.10).
 
 One thing that move cost, worth knowing before you rely on either auto-play
 corpus for the death path: the characters now survive. Distinct death phrases
@@ -194,11 +194,10 @@ keeps it out of the way of the three corpora that do have goldens. It is outside
 costs: the two `lsquare` sites are the only ones in §6.10 never compared
 native-vs-WASM.
 
-Measured, it reaches `lsquare::DrawParticles` 6 times and `level::DrawExplosion`
-once, and `lsquare::DrawLightning` **not at all** — the fireball zap detonates a
-gas grenade, warp gas teleports the character across the level, and the last key
-lands on an apply prompt instead of firing the wand. So re-record it, wishing the
-lightning wand *last*; do not give it a golden. §6.10b.
+After the rain RNG fix it reaches `lsquare::DrawParticles` 58 times and
+`level::DrawExplosion` six times in both zooms 1 and 6. A fireball breaks an
+acid-rain wand, so the replay also exercises on-screen rain initialization.
+It still does not reach `lsquare::DrawLightning` (§10.10).
 
 ## Regenerating
 

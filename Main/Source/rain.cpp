@@ -100,23 +100,23 @@ void rain::Draw(blitdata& BlitData) const
 
 void rain::RandomizeDropPos(int I) const
 {
-  Drop[I].StartTick = GET_TICK() - (RAND() & 3);
+  Drop[I].StartTick = GET_TICK() - (VRAND() & 3);
   v2 Pos;
 
-  if(Speed.X && (!Speed.Y || RAND() & 1))
+  if(Speed.X && (!Speed.Y || VRAND() & 1))
   {
     Pos.X = Speed.X > 0 ? 0 : 15;
-    Pos.Y = RAND() & 15;
+    Pos.Y = VRAND() & 15;
   }
   else
   {
-    Pos.X = RAND() & 15;
+    Pos.X = VRAND() & 15;
     Pos.Y = Speed.Y > 0 ? 0 : 15;
   }
 
   Drop[I].StartPos = Pos;
   int AgeModifier = 5000 / SpeedAbs;
-  Drop[I].MaxAge = AgeModifier > 1 ? 1 + RAND() % AgeModifier : 1;
+  Drop[I].MaxAge = AgeModifier > 1 ? 1 + VRAND() % AgeModifier : 1;
 }
 
 void rain::Be()

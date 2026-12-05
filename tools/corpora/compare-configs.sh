@@ -8,8 +8,8 @@
 #
 # It is not a hypothetical. game::GetScreenXSize() (game.cpp:286) is the window width in tiles
 # divided by ivanconfig::GetStartingDungeonGfxScale(), game::PosCurrentlyOnScreen() is built from
-# it, and every visual effect that gates on that and then calls RAND() puts the player's display
-# settings into the game's random stream unless a femath::SaveSeed bracket keeps it out.
+# it, and a visual effect that gates on that and then calls RAND() puts the player's display
+# settings into the game's random stream. Presentation choices belong on VRAND().
 #
 # Usage: compare-configs.sh [-s "SCALES"] [-w "WxH ..."] [-c NAME]
 #        -s  DungeonGfxScale values, swept at the default window. The first is the reference arm.
@@ -20,7 +20,7 @@
 # Env:   IVAN_BIN  build to test (default build/Main/ivan)
 #        WORK      scratch directory (default build/corpus-configs)
 #
-# Exit: 0 if every corpus ends on the same game-stream position in every arm, 1 otherwise.
+# Exit: 0 if game and state traces match and frame traces differ across arms, 1 otherwise.
 #
 # docs/port-log.md §6.10a is the write-up: exactly what a pass establishes, and what it cannot see.
 #
@@ -60,10 +60,7 @@
 # 1,566,177 and autoplay-2000 at 10,253,524 / 5,794,042 / 5,428,734 / 7,144,088 / 6,612,194 /
 # 6,612,194. It is one number per corpus now.
 #
-# Read a pass narrowly. The oracle is one integer per corpus, over four recordings, at widths no
-# greater than 1024. A pass says that no draw these keys reach follows the zoom or the window size;
-# it cannot see a site the corpora never reach, or a screen-derived value that reaches game state
-# without drawing at all.
+# A pass covers only the gameplay these recordings reach and the state fields the harness traces.
 
 set -eu
 
@@ -143,39 +140,28 @@ echo
 # glob keeps them out of its way. They are not optional garnish either. No committed corpus casts
 # anything, so without them this script would be asserting a property that holds vacuously.
 #
-# effects/beams.rec is the seed 999 prefix the other corpora share, then wizard mode, `1` five
-# times so the character survives its own beams, `$` for the scrolls of wishing, three wishes
-# (lightning, acid rain, fireballs) and two zaps. What it reaches, counted with gdb breakpoints:
-# lsquare::DrawParticles 6 times and level::DrawExplosion once -- and lsquare::DrawLightning not at
-# all. The fireball zap detonates a gas grenade, warp gas teleports the character across the level,
-# and the last key lands on an apply prompt instead of firing the wand, so the lightning bracket is
-# covered by no recording in the tree. Re-record it wishing the lightning wand *last*, so the
-# fireball cannot displace the character before its zap. tools/play/play.py is what wrote it.
+# effects/beams.rec reaches a chain of fireball explosions, wand-break effects and acid rain;
+# the original keys deliberately stay in the sweep to cover viewport-gated rain drawing.
+# It does not reach lsquare::DrawLightning (docs/port-log.md §10.10).
 for rec in "$HERE"/*.rec "$HERE"/effects/*.rec; do
   name=$(basename "$rec" .rec)
   [ -z "$ONLY" ] || [ "$ONLY" = "$name" ] || continue
   printf '%s:' "$name"
 
+  pids=
   for arm in $ARMS; do
-    IVAN_CONF=$(arm_conf "$arm") IVAN_BIN=$IVAN_BIN \
+    IVAN_CONF=$(arm_conf "$arm") IVAN_BIN=$IVAN_BIN IVAN_ARGS="${IVAN_ARGS:-} --trace-simulation" \
       "$HERE/run-corpus.sh" "$rec" "$WORK/$name/$arm" &
+    pids="$pids $!"
   done
-  wait
+  for pid in $pids; do
+    wait "$pid"
+  done
 
-  # Only the *final* grng is compared, and that is the shape of the check rather than a weakening of
-  # it. grng is the running count of the draws the game kept, so two arms that played the same game
-  # must end on the same number. The per-frame column is left alone on purpose: a record is emitted
-  # only when the hash or the rng moved, and an effect that draws on fewer squares blits fewer
-  # times, so two arms can sample one identical stream at different points. Measured on
-  # autoplay-2000, scale 1 against scale 2, both ending at grng 6,612,194: at frame 661 scale 1
-  # samples grng 1,710,053 and scale 2 samples 1,712,375, which is scale 1's *next* sample. Diffing
-  # the column would call that a failure. frames.jsonl, screen.png and the map-area text differ
-  # legitimately too -- the dungeon is drawn at a different size, which is the point of the option.
   bad=0
   for arm in $ARMS; do
     trace=$WORK/$name/$arm/game.jsonl
     grng=$(sed -n 's/.*"grng":\([0-9]*\).*/\1/p' "$trace" | tail -1)
-    rng=$(sed -n 's/.*"rng":\([0-9]*\).*/\1/p' "$trace" | tail -1)
     nest=$(sed -n 's/.*"nest":\([0-9]*\).*/\1/p' "$trace" | sort -u | tr -d '\n')
 
     if [ "$nest" != 0 ]; then
@@ -187,26 +173,19 @@ for rec in "$HERE"/*.rec "$HERE"/effects/*.rec; do
 
     if [ "$arm" = "$REFERENCE" ]; then
       expected=$grng
-      reference_rng=$rng
       continue
     fi
 
-    if [ "$grng" != "$expected" ]; then
-      [ "$bad" -eq 0 ] && printf '\n'
-      bad=1; FAILED=1
-      printf '  FAIL %s ends at grng %s, %s at %s\n' \
-             "$arm" "$grng" "$REFERENCE" "$expected"
-    fi
-
-    # The state digest is compared whole, which game.jsonl cannot be: it is sampled from
-    # game::Run alone, never from a blit, so its sample points do not move with the arm (§7.5a).
-    if ! cmp -s "$WORK/$name/$REFERENCE/state.jsonl" "$WORK/$name/$arm/state.jsonl"; then
-      [ "$bad" -eq 0 ] && printf '\n'
-      bad=1; FAILED=1
-      printf '  FAIL %s: state.jsonl differs from %s\n' "$arm" "$REFERENCE"
-      diff "$WORK/$name/$REFERENCE/state.jsonl" "$WORK/$name/$arm/state.jsonl" \
-        | head -3 | cut -c1-400 | sed 's/^/    /'
-    fi
+    for artifact in game.jsonl state.jsonl; do
+      reference=$WORK/$name/$REFERENCE/$artifact
+      actual=$WORK/$name/$arm/$artifact
+      if ! cmp -s "$reference" "$actual"; then
+        [ "$bad" -eq 0 ] && printf '\n'
+        bad=1; FAILED=1
+        printf '  FAIL %s: %s differs from %s\n' "$arm" "$artifact" "$REFERENCE"
+        cmp "$reference" "$actual" | sed 's/^/    /'
+      fi
+    done
 
     # The arms have to be genuinely different runs, or every comparison above is vacuous. A planted
     # config that the game never read -- ivan.cfg instead of ivan.conf is the way to get that, since
@@ -222,14 +201,8 @@ for rec in "$HERE"/*.rec "$HERE"/effects/*.rec; do
     fi
   done
 
-  # rng used to count the discarded draws of a SaveSeed bracket, so rng moving while grng did not
-  # was the signature of a working bracket. Since §6.10c there are no such draws on this generator
-  # and it has not moved on any corpus; kept because the one surviving bracket could still move it.
-  # Reported, never fatal.
   if [ "$bad" -eq 0 ]; then
-    printf ' grng %s in every arm' "$expected"
-    [ "$rng" != "$reference_rng" ] && printf ', rng %s to %s' "$reference_rng" "$rng"
-    printf '\n'
+    printf ' game and state traces match in every arm (final grng %s)\n' "$expected"
   fi
 done
 
