@@ -57,7 +57,7 @@ on seam 1. The browser build has never been compared against a golden and is not
 
 | Crossed into `web/` | Still C++ |
 |---|---|
-| sound effects (§9.7), music (§9.8), the harness (§9.6), saves (§9.10) | graphics (native groundwork only, §10), input, the UI |
+| sound effects (§9.7), music (§9.8), the harness (§9.6), saves (§9.10), the keyboard (§11) | graphics (native groundwork only, §10), the pointer, the UI |
 
 `audio/` — RtMidi, the MIDI parser, the playback engine, ~4,700 lines — is no longer compiled for
 Emscripten at all. `tools/web/` holds `shell.html`, the build tooling (`dist.py`, `serve.py`) and the
@@ -126,6 +126,83 @@ generate. Native-vs-WASM is unblocked *for the reached paths* and unproven elsew
   both axes on four recordings and compares one integer each, plus the whole state digest since
   §7.5a; §6.10a is the list of what it still cannot see. Its window axis used to stop at width 1024, where the backdrop started deciding the
   character you roll; §7.12 fixed that and the sweep now runs to 2560x1440.
+
+## The input seam
+
+Issue #29. **The keyboard is the page's on the browser target; the pointer is still SDL's.** Native
+and the node target are untouched, and no golden can see any of it: a replay returns from the top of
+`GetKey`, above every line this changes (§11.1).
+
+The seam is `globalwindowhandler`'s two buffers. `KeyBuffer` and `MouseBuffer` stay, `GetKey` stays
+their only consumer, and what changes per target is what fills them:
+
+| | native, node | browser |
+|---|---|---|
+| keys | `SDL_KEYDOWN` + `SDL_TEXTINPUT` through `ProcessKeyDownMessage` | `web/src/input/`, pulled by `PollEvents` |
+| pointer | `SDL_MOUSE*` through `ProcessMessage` | the same — stage two |
+| focus, Escape held, last event a keyup | `SDL_GetWindowFlags`, `SDL_GetKeyboardState`, a static | one read of the page's state |
+| gamepad | `SDL_CONTROLLER*` | none, by decision (§11.4) |
+
+**The game pulls; the page never calls in.** `web/src/input/keys.ts` turns a DOM `keydown` into the
+ints a recording holds, `input.ts` queues them, and `PollEvents` drains the queue through
+`IvanInputNext`, a synchronous `EM_JS` returning an int with 0 for empty. `IvanInputState` is the
+other read: four bits. Both are inside the bridge contract test, neither passes a string, and since
+nothing crosses from the page into wasm there is no moment at which a listener could re-enter a
+module that asyncify has unwound.
+
+**The ints are the interface.** They are the recording format, `play.py`'s table and the list under
+*Record format* below, and a browser session has to replay natively, so `keys.ts` reproduces
+`ProcessKeyDownMessage`'s rules in its order, including the ones that look wrong: Shift+Left is
+`HOME`, numpad 5 is `.`, Shift+Enter is nothing. `keys.test.ts` reads its expected values out of
+`felibdef.h` and out of the committed recordings, not out of the table. Where the page deliberately
+differs from SDL, §11.2 lists it.
+
+**SDL is silenced for the types the page owns, not removed.** `SDL_EventState(..., SDL_IGNORE)` for
+`KEYDOWN`, `KEYUP` and `TEXTINPUT`. That is load-bearing twice: nothing is delivered twice, and SDL
+stops cancelling key events for the whole window — measured, with those three lines out an `<input>`
+anywhere on the page cannot be typed into at all (§11.2). SDL is still initialised for video and
+still delivers the mouse.
+
+**Keys go to the game only while the canvas has focus**, and only an event the table translates has
+its default cancelled, so `Ctrl+R`, `F5`, `F12` and every other browser shortcut the game has no use
+for still work. A key pressed with nothing focused focuses the canvas and is delivered; a pointer
+click on one of the two buttons hands focus back.
+
+### The staged plan
+
+| stage | what | state |
+|---|---|---|
+| 1 | keyboard on the page | **landed** (§11) |
+| 2 | pointer on the page, same semantics | next |
+| 3 | record the pointer: a payload beside `K … 544`, first mouse corpus | edits `harness.cpp`; wants the frame hash still alive, so before graphics phase C |
+| 4 | better mouse controls: hover to look, context actions; then squares instead of pixels (needs phase C) and DOM menus (phase E) | after 2 and 3 |
+| 5 | SDL out of browser input: a neutral key type for the four `SDL_Keycode` leaks, `SDL_GetTicks`/`SDL_Delay` replaced | `SDL_Init` itself waits for phase C |
+
+**What stage two needs**, from what stage one found:
+
+- **A wider crossing.** A key is one int; a pointer event is a kind, a button, a wheel step and a
+  position. 800x600 fits in 20 bits, so it packs into the same pull — or takes a second `EM_JS` that
+  reads the payload of the event `next()` just returned. Either way it is still a pull.
+- **The position in double-buffer pixels**, which is what `mc.pos / graphics::GetScale()` yields
+  today. The canvas's backing store is 800x600 and its CSS box is not, so the page divides; C++ keeps
+  `ScreenCoordinatesToPos` and every hit test.
+- **Motion coalesced on the page.** Every `SDL_MOUSEMOTION` is a queued event that returns from
+  `GET_KEY` as a key and is written to the recording as `K … 544`.
+- **`UpdateMouse` reading the page's last position** instead of `SDL_GetMouseState`, with the replay
+  pin above it left where it is.
+- **`SDL_MOUSEBUTTONUP`, `SDL_MOUSEWHEEL`, `SDL_MOUSEMOTION` and the finger events ignored** the way
+  the key types are. The mechanism is proven for keys; that SDL's mouse handlers also stop
+  cancelling is not, and wants the same mutation test.
+- **`WaitForKeyEvent` discarding pointer events too.** The browser arm drains SDL's queue and the
+  page's key queue; a second page queue has to be drained beside them or a click made during a
+  multi-turn action is delivered after it.
+- **Something for a test to wait on.** `ivanInput.asked()` is how the browser suite knows the game
+  is at a prompt; a click test needs the same thing and can use the same counter.
+
+One coupling with the graphics track, in either order: **input only arrives at a yield**, and two
+loops — the death screen's `while(!READ_KEY())` and a multi-turn action's `WAIT_FOR_KEY_DOWN` — yield
+only because `SDL_RenderPresent` does (`emscripten_sleep(0)` in the port's swap). When phase C takes
+the present away, whoever lands second puts an explicit yield where it was.
 
 ## Builds
 
@@ -383,7 +460,7 @@ formatting or I/O.
 
 | File | Hook |
 |---|---|
-| `FeLib/Source/whandler.cpp` | record/replay at every `GetKey`/`ReadKey` return path; `IsHeadless()` guards `SDL_ShowWindow` |
+| `FeLib/Source/whandler.cpp` | record/replay at every `GetKey`/`ReadKey` return path; `IsHeadless()` guards `SDL_ShowWindow`. The browser target's page keyboard is below all of it (§11.1) |
 | `FeLib/Source/graphics.cpp` | `TraceFrame()` in all three `BlitDBToScreen` definitions; `IsHeadless()` guards `SDL_Init`'s video bit, the window, the renderer, the texture, `SetScale`, `SwitchMode` and the blit |
 | `FeLib/Source/femath.cpp` | `CountRand()` in `femath::Rand()`, `CountVisualRand()` in `visualrand::Rand()`; `Enter`/`LeaveSeedBracket()` in `SaveSeed`/`LoadSeed` |
 | `FeLib/Source/rawbit.cpp` | `RecordText()` in `Printf` and `PrintfUnshaded` |
@@ -637,5 +714,7 @@ The ones worth knowing about before touching anything:
 | §9.7 | why the audio boundary sits below the regex |
 | §9.12 | why the bridge contract test exists, and what the browser suite is replacing |
 | §10.1 | the draw list, its two barriers, and why intercepting before the delegation makes the capture complete |
+| §11.2 | what the page's keyboard does differently from SDL's, and what the scoping pass had wrong |
+| §11.3 | why a live trace cannot be compared byte for byte with a golden |
 | §10.5 | what the map render actually writes, and the three claims in issue #16 that measurement corrected |
 | §10.7 | the draw-list digest: why it is a third trace, what names a source, and the two planted failures that checked it against the frame hash |

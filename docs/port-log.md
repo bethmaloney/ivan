@@ -3536,6 +3536,7 @@ the comment sent them the other way.
 The pass moved nothing: all nine golden files byte-identical, `compare-targets.sh` agreeing on all
 three corpora, `compare-configs.sh` giving one `grng` per corpus across all thirteen arms and
 `fuzz-visual.sh` holding the game trace over six visual seeds on all four recordings.
+
 ### 10.7 The draw list as an oracle, while the frame hash is still there to check it
 
 Phase B of issue #16, issue #24. `TraceFrame` hashes the double buffer, which proves two builds agree
@@ -3691,3 +3692,161 @@ with the same remark about collisions.
 were minted with `verify-corpora.sh --update` from a build self-consistent over eight runs, and the
 update rewrote byte-identical copies of the other six. The reason is this section: a trace nobody
 compares against is not an oracle.
+
+## 11. Input out of SDL
+
+Issue #29 plans this in five stages; `PORTING.md` has the table. What is here is stage one, the
+keyboard.
+
+### 11.1 The keyboard, delivered by the page
+
+On the browser target a key is a DOM `keydown` on the canvas, translated by `web/src/input/keys.ts`
+into the int a recording holds, queued by `web/src/input/input.ts`, and pulled by
+`globalwindowhandler::PollEvents` through `IvanInputNext`. `IvanInputState` is the only other
+crossing: focus, Escape held, last event was a keyup, a key went down since the queue was last
+drained. `KeyBuffer`, `AddKeyToBuffer` with its dedup, `GetKey`'s loop, the key timeout and the
+`0xE000` tag are all as they were; what changed is what fills the buffer. About 140 lines in
+`whandler.cpp`, all under `#ifdef IVAN_WASM_BROWSER` except the `WindowHasFocus()` helper the
+focus tests now share.
+
+**No golden can see it, and that is a property of where the replay guards sit rather than of this
+change.** `GetKey`, `ReadKey`, `WaitForKeyEvent`, `IsKeyPressed` and `UpdateMouse` each return for a
+replay above everything edited here. `verify-corpora.sh` before and after: all three corpora, 8 runs
+each, matching the goldens. `compare-targets.sh` after: targets agree on all three. Neither result is
+evidence about the page's keyboard. The evidence is `web/e2e/input.spec.ts` in a real
+Chromium against the assembled `dist/`, and `keys.test.ts` and `input.test.ts` under node.
+
+**The first of the seven types `noncombat.rec`'s seven keys into the page and compares the game
+trace with the corpus's golden** — `?seed=999&trace=/game.jsonl`, read back out of MEMFS. The
+recording the browser wrote holds the same seven ints, and the trace ends on the golden's last
+record: turn 3, tick 219, `dl` [4,0], position (6,14), 37 hit points, 1,812 characters, 12,681 items,
+43,422 draws on both counters. §11.3 is why it is not a byte comparison.
+
+The four state reads replace four things that would otherwise have had to stay SDL's:
+
+| read | was | used by |
+|---|---|---|
+| focus | `SDL_GetWindowFlags` | whether `GetKey` runs the stand-by animation |
+| Escape held | `SDL_GetKeyboardState` | the wizard auto-play stop, `char.cpp:3848`, its one caller |
+| last event was a keyup | `bLastSDLkeyEventIsKeyUp` | three reads in `felist.cpp` |
+| a keydown since the last drain | `SDL_PollEvent` in `WaitForKeyEvent` | interrupting a multi-turn action |
+
+Without focus the native build sleeps in `SDL_WaitEvent`. No key is an SDL event on this target, so
+that would sleep through one; the browser arm sleeps 33ms and looks again.
+
+### 11.2 What the page does that SDL did not, and what the scoping pass had wrong
+
+The scoping report on issue #29 was written on a machine with no emsdk and marked every
+browser-path claim as inferred. Checked here, with the browser build and a browser:
+
+- **Ignoring the three key event types does stop SDL cancelling them — and until now it cancelled
+  far more than the report said.** Measured by mutation: with the three `SDL_EventState` lines out,
+  two of the seven browser tests fail. `F2` and `Ctrl+B` on the canvas come back `defaultPrevented`,
+  and an `<input>` appended to the page ends up holding `""` after `Belyer` is typed into it — SDL's
+  `keypress` handler on `window` returns true whenever text input is enabled, which cancels the
+  character for every element on the page. So the hazard issue #16 expected at phase E was not that
+  keys would leak into a DOM overlay; it was that **no DOM text field on this page could have worked
+  at all.** With the lines in, the field holds `Belye` after a Backspace and nothing is cancelled.
+- **The yields are where the report said**, read from SDL 2.32.10 in the pinned emsdk's port cache:
+  `emscripten_sleep` in `SDL_Delay` (`timer/unix/SDL_systimer.c:195`), `emscripten_sleep(0)` in the
+  swap (`video/emscripten/SDL_emscriptenopengles.c:93`, and `SDL_emscriptenframebuffer.c:163`),
+  and an `Emscripten_PumpEvents` that is a comment. Key listeners on `window` unless a hint says
+  otherwise (`SDL_emscriptenevents.c:984-991`).
+- **Type-ahead is discarded in the browser exactly as natively**, and it is easy to trip over: the
+  first version of the corpus test pressed its third Enter during the fade ahead of the prompt it was
+  for, `GET_KEY(true)` cleared it, and the test waited 30 seconds for a key the game had thrown
+  away. `ivanInput.asked()` exists for that — `GetKey` reads the state once per turn of its wait, so
+  a count that moves says the game is at a prompt.
+- **"Type the 7 keys and compare the `K` column" is the weak half of the test the report proposed.**
+  It passes, and it is seven ints. The game trace beside it is 43,422 draws of agreement.
+- **The numpad's double delivery is kept, not fixed.** The report listed it as a wart this stage
+  removes. With NumLock on SDL sends the direction from the keydown and the digit from the text
+  input, and a number prompt reads the digit; delivering only the direction would have taken numpad
+  digits out of every "how many?" in the game. The page sends both, in that order.
+- **The handlers still take an `SDL_Keycode`.** The report had the special keys crossing as codes
+  that replace it. They cross as `PAGE_KEY_CTRL | key` and `PAGE_KEY_FN | n`, and
+  `ProcessPageKey` turns three of them back into `SDLK_DELETE`, `SDLK_LEFT` and `SDLK_RIGHT`, so
+  `specialkeys.cpp` is untouched. The neutral key type is stage five.
+- **Focus policy stayed in `shell.html`**, which is where focus goes; the module owns what a key
+  does. What moved out of the shell is its scroll-key block, which the table makes redundant.
+
+Deliberate differences from what SDL delivers natively, each one a key the page does not send:
+
+| key | natively | page | why |
+|---|---|---|---|
+| a letter with Caps Lock on | `a` from the keydown, then `A` from the text | `A` | the first is not what was typed |
+| bare Ctrl, and Ctrl+anything but F, `` ` ``, Delete, Left, Right | `KEY_SPECIAL`, with a handler call that matches nothing | nothing, default not cancelled | they are the browser's shortcuts |
+| Ctrl+C, Ctrl+V | the clipboard requests, which are `xclip` | nothing | no clipboard behind them here; paste is a `push` away and not done |
+| F2 to F24 | `KEY_SPECIAL`, no handler | nothing | F5, F11 and F12 are the browser's |
+| anything with Meta | the key, as if unmodified | nothing | Cmd+R would have reloaded *and* typed `r` |
+| Caps Lock, the modifier keys alone, keys with no ASCII | a keycode `GetKey` subtracts `0xE000` from and returns as nonsense, or drops | nothing | |
+| Print Screen | a BMP in the screenshot directory | nothing | no directory to put it in |
+| Alt+Enter | `graphics::SwitchMode` | the page's own fullscreen, the button's code path | `requestFullscreen` needs the gesture, which is gone by the time wasm runs |
+
+The live multi-turn, death-screen and auto-play paths were subsequently tested against main (§11.5).
+Only Chromium was used. AltGr, a Mac's Option key and IME composition are unit-tested against what the DOM
+specifies, not against a keyboard.
+
+**Dead keys are the least certain of those.** On a German layout `^` is typed as the dead key and
+then Space, and `^`, `` ` `` and `~` are commands. SDL got the composed character from `keypress`,
+so after a `Dead` keydown the page leaves the next keydown alone and queues that keypress's
+character instead. The state machine is unit-tested; that a browser fires `keypress` with the
+composed character on a canvas, on every platform, is how SDL's port has always worked and has not
+been tried here with a real layout.
+
+### 11.3 A live game trace is a thinner sampling of the same states
+
+The corpus test could not compare `game.jsonl` byte for byte: the browser wrote 19 records where
+`noncombat.game.jsonl` holds 426. All 19 are in the golden, in the golden's order, and the last is
+the golden's last; only `step`, the record's own index, differs.
+
+The cause is the second sampler. `TraceFrame` calls `TraceGameStep` so that level generation, which
+runs before `game::Run`'s loop exists, has sample points (§7.11) — and the blits it rides on are the
+busy animation's, which `game::BusyAnimation` draws on every call during a replay and at most 25
+times a second otherwise (`game.cpp:4235`). So a replay samples generation several hundred times and
+a live game a dozen. The comment at the call says an extra sample of an unchanged game writes
+nothing, which is true and is not the same as the trace being independent of how often it is
+sampled: **the records a game trace holds are a function of the game; which of them it holds is
+still a function of the blit cadence.** Nothing here changes that — the trace code is outside this
+stage — but it is what §7.11's sampler has to fix before a live session's trace and a replay's can
+be diffed, and it is the reason the test asserts a subsequence.
+
+### 11.4 No gamepad in a browser
+
+Decided by the owner on issue #29, not measured: the web build does not support one. On the browser
+target `graphics::Init` no longer initialises `SDL_INIT_GAMECONTROLLER`, so SDL registers no gamepad
+callbacks and the four `SDL_CONTROLLER*` cases in `ProcessMessage` never fire. That leaves these
+unreachable in a browser, all still compiled and all still live natively:
+
+- `globalwindowhandler::ControllerEnabled()` is always false, so the two controller-direction
+  branches in `game.cpp:3067` and `:3091` are dead.
+- The `KEY_CONTROLLER_*` values are never queued: the cases in `feio.cpp:331`, `miscitem.cpp:1401`
+  and `:1406`, and the direction arithmetic in `felist.cpp:695-698` and `:732-749`. `felist.cpp:582`
+  and `:587` still assign `KEY_CONTROLLER_A` and `_B` to turn a mouse click into a selection, so
+  those two values stay reachable there.
+
+Whether a gamepad worked in the browser build before this is not known; nobody tried one.
+
+### 11.5 A keyboard test at each of the other live input reads
+
+The same inputs at seed 999 were exercised in Chromium on main (SDL keyboard) and the page keyboard,
+then repeated after rebasing onto `1140e65`. The three outcomes agreed; these cases now run in
+`e2e/input.spec.ts`. None uses a replay or injected game state.
+
+- **Multi-turn interruption.** At full health, `h` offers to wait a number of minutes. Left alone,
+  a 9999-minute rest reaches the hostile-creature prompt at tick 2238. In a fresh game, Space
+  during the advancing clock stops the rest before that prompt. This exercises `WaitForKeyEvent`,
+  not a Space typed into a question after the action has ended.
+- **Death to menu.** In wizard mode, detach the head, confirm the death and decline the inventory
+  and message history. The text log contains “Unfortunately you died.” After the fade, a single
+  Space is recorded and the main-menu playlist returns. The animated death screen uses `READ_KEY`,
+  not the usual blocking prompt.
+- **Escape held during auto-play.** Consume Escape in manual auto-play mode and keep it down. Type
+  `~` to enter mode two and `.` for the next AI step. Both games print “I can't wait anymore!”
+  followed by “I can rest now.” There is no Escape event left to consume on that step: it is the
+  held-key read that stops play.
+
+**Auto-play does not advance on its own in mode two on main either.** `AutoPlayModeApply` computes
+`iTimeout` but never passes it to `SetKeyTimeout`. Waiting for the advertised one-second timer on
+main produced no new recorded key in 2.5 seconds. A physical period exercises the stop path without
+repairing this pre-existing gameplay issue as part of the keyboard port.

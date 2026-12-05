@@ -118,6 +118,25 @@ interface IvanSaves {
   wipe(Reload?: boolean): Promise<void>;
 }
 
+interface IvanInput {
+  /* The next queued key in keys.ts's encoding, or 0 for none. */
+
+  next(): number;
+
+  /* Focus, Escape held, last event was a keyup, a key went down since the
+     queue was last drained: bits 1, 2, 4 and 8. */
+
+  state(): number;
+
+  /* Not called by the game. How many keys are waiting for it. */
+
+  pending(): number;
+
+  /* Counts state reads; a moving count lets a script wait for an input poll. */
+
+  asked(): number;
+}
+
 interface IvanHarness {
   /* Substituted at build time; the other three are read from the query string
      at call time, so they cannot disagree with what the runtime was given. */
@@ -210,3 +229,4 @@ declare var ivanSfx: IvanSfx;
 declare var ivanMusic: IvanMusic;
 declare var ivanSaves: IvanSaves;
 declare var ivanHarness: IvanHarness;
+declare var ivanInput: IvanInput;
