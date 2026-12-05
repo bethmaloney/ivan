@@ -6,9 +6,9 @@ interface Snapshot {
 }
 
 function Color(Value: number): string {
-  // Raise the floor for thin DOM glyphs without flattening the age ramp.
-  const Readable = (Channel: number) => 105 + Math.round(Channel * 150 / 255);
-  return `rgb(${Readable((Value >> 8) & 0xf8)} ${Readable((Value >> 3) & 0xfc)} ${Readable((Value << 3) & 0xf8)})`;
+  // The log's white/gray ramp is neutral; use its highest-precision channel.
+  const Tone = 105 + Math.round(((Value >> 3) & 0xfc) * 150 / 255);
+  return `rgb(${Tone} ${Tone} ${Tone})`;
 }
 
 export function Install(): IvanMessageLog | undefined {
@@ -35,7 +35,6 @@ export function Install(): IvanMessageLog | undefined {
       const Lines = rows.map(({ time, text, color }) => {
         const Line = document.createElement('div');
         const Text = document.createElement('span');
-        Text.className = 'message-text';
         Line.className = 'message-row';
         Line.style.color = Color(color);
         const Prefix = time || /^ +/.exec(text)?.[0];
@@ -51,12 +50,9 @@ export function Install(): IvanMessageLog | undefined {
       });
       Region.replaceChildren(...Lines);
       Region.dataset.anchor = String(anchor);
-      Region.style.left = `${100 * X / ScreenWidth}%`;
-      Region.style.top = `${100 * Y / ScreenHeight}%`;
-      Region.style.width = `${100 * Width / ScreenWidth}%`;
-      Region.style.height = `${100 * Height / ScreenHeight}%`;
-      Region.style.setProperty('--log-width', String(Width));
-      Region.style.setProperty('--log-height', String(Height));
+      Region.style.cssText = `left:${100 * X / ScreenWidth}%;top:${100 * Y / ScreenHeight}%;`
+        + `width:${100 * Width / ScreenWidth}%;height:${100 * Height / ScreenHeight}%;`
+        + `--log-width:${Width};--log-height:${Height}`;
       Region.hidden = false;
       FitLines();
     },
