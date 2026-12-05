@@ -177,6 +177,7 @@ class visualrand
   static long Rand();
   static void SetSeed(ulong);
   static void SetKey(ulong);
+  static ulong GetBaseSeed() { return Base; }
 
  private:
   static mtgen Visual;

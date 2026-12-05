@@ -1415,6 +1415,11 @@ void level::Draw(truth AnimationDraw) const
   }
 
   DrawHitEffects(XMin,XMax,YMin,YMax); // so it will be drawn above everything else
+
+  if(harness::WantsMapCheckpoint())
+    harness::ObserveMap(v2(game::GetScreenXSize(), game::GetScreenYSize()),
+                        game::CalculateScreenCoordinates(v2(XMin, YMin)),
+                        v2(XMax - XMin, YMax - YMin) * TILE_SIZE);
 }
 
 v2 level::GetEntryPos(ccharacter* Char, int I) const

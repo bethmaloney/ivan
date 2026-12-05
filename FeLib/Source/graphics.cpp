@@ -495,6 +495,8 @@ bitmap* graphics::PrepareBuffer(){
 
         DBGSRI("STRETCHING FROM DoubleBuffer TO StretchedBuffer");
         Stretch(rSR.bUseXBRZ, pbmpFrom, rB, rSR.bAllowTransparency);
+        if(harness::WantsMapStretch() && !strcmp(rSR.strId, "FullDungeon"))
+          harness::ObserveMapStretch(rB.Src, rB.Dest, rB.Border, rB.Stretch, rSR.bUseXBRZ);
 
         bDidStretch=true;
       }
@@ -504,6 +506,7 @@ bitmap* graphics::PrepareBuffer(){
   }
 
   DrawAboveAll(ReturnBuffer);
+  harness::ObserveComposition(ReturnBuffer);
 
   return ReturnBuffer;
 }

@@ -16,6 +16,7 @@
 #include "typedef.h"
 
 struct mouseclick;
+class bitmap;
 
 /*
  * Differential test harness: deterministic input record/replay, per frame
@@ -23,7 +24,7 @@ struct mouseclick;
  *
  * Everything here is inert until harness::ParseArgs() sees one of --record,
  * --replay, --trace, --frame-trace, --draw-trace, --draw-list, --message-trace, --seed, --shot,
- * --shot-dir, --text or --headless. This
+ * --shot-dir, --text, --visual-checkpoints or --headless. This
  * header is included from femath.cpp, whandler.cpp, graphics.cpp, sfx.cpp and
  * rawbit.cpp, all of which are compiled in every #ifdef branch, so it must not
  * pull in SDL, graphics.h or anything from Main.
@@ -211,6 +212,14 @@ namespace harness
      layer of the same frame. Reason is stamped into the sidecar. */
 
   void WriteShot(cchar* FileName, cchar* Reason);
+
+  truth WantsMapCheckpoint();
+  void ObserveMap(cv2& Tiles, cv2& Origin, cv2& Extent);
+  void FinishMapCheckpoint();
+  void MarkRainDraw(const bitmap*);
+  truth WantsMapStretch();
+  void ObserveMapStretch(cv2& Src, cv2& Dest, cv2& Extent, int Scale, truth Xbrz);
+  void ObserveComposition(bitmap*);
 
   /* Rand() is called millions of times per level generation, so this counts
      unconditionally rather than branching. It counts every MT draw, including

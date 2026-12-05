@@ -6,8 +6,8 @@
 # "does one build agree with itself when the player configured it differently?"
 #
 # Replay every corpus N times varying only --visual-seed, and compare the game
-# trace. frames.jsonl and screen.png are *expected* to differ; that is what the
-# seed is for and it is the liveness check below.
+# trace. The effective seed, RNG progress and named image checkpoints prove
+# that the replay exercised different presentation outcomes.
 #
 # This and compare-configs.sh answer different questions and neither contains the
 # other. That one varies the camera, so it sees a draw on the *game* generator
@@ -34,6 +34,10 @@ while [ $# -gt 0 ]; do
     *) echo "usage: $0 [-n RUNS]" >&2; exit 2 ;;
   esac
 done
+case $RUNS in
+  ''|*[!0-9]*) echo "$0: runs must be an integer of at least 2" >&2; exit 2 ;;
+esac
+[ "$RUNS" -ge 2 ] || { echo "$0: at least two seeds are required" >&2; exit 2; }
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
@@ -48,16 +52,26 @@ for rec in "$HERE"/*.rec "$HERE"/effects/*.rec; do
   name=$(basename "$rec" .rec)
   printf '%s:' "$name"
 
+  pids=
   i=1
   while [ "$i" -le "$RUNS" ]; do
     # Seeds are fixed rather than drawn from $RANDOM: a failing run has to be
     # reproducible from the script's output alone, and "it disagreed at some
     # seed I no longer have" is not a bug report.
-    IVAN_ARGS="--visual-seed $((1000 + i))" \
+    IVAN_BIN=$IVAN_BIN IVAN_ARGS="--visual-seed $((1000 + i)) --visual-checkpoints ." \
       "$HERE/run-corpus.sh" "$rec" "$WORK/$name/$i" &
+    pids="$pids $!"
     i=$((i + 1))
   done
-  wait
+  replay_failed=0
+  for pid in $pids; do
+    wait "$pid" || replay_failed=1
+  done
+  if [ "$replay_failed" -ne 0 ]; then
+    printf '\n  FAIL replay; see %s/*/run.log\n' "$WORK/$name"
+    FAILED=1
+    continue
+  fi
 
   # The game must not follow the visual seed. text.log is in here too: it is the
   # message stream, so it moves on any trajectory change the trace could sample
@@ -73,18 +87,25 @@ for rec in "$HERE"/*.rec "$HERE"/effects/*.rec; do
     fi
   done
 
-  # Liveness. If the seed reached no pixel then the arms are the same run and
-  # the agreement above means nothing -- the same trap compare-configs.sh guards
-  # against, and the one this script actually fell into the first time the two
-  # presentation disciplines shared a generator (§6.10c).
+  # Legacy liveness also counts the requested seed in the header (§10.12).
   live=$(md5sum "$WORK/$name"/*/frames.jsonl | awk '{print $1}' | sort -u | wc -l)
   if [ "$live" -eq 1 ]; then
-    printf '\n  FAIL --visual-seed moved no pixel in %s: vacuous pass\n' "$name"
+    printf '\n  FAIL --visual-seed produced identical frames.jsonl files in %s\n' "$name"
     FAILED=1; bad=1
   fi
 
-  [ "$bad" -eq 0 ] && printf ' game trace held over %d seeds, %d distinct frame traces\n' \
-                             "$RUNS" "$live"
+  checkpoints=dungeon
+  case $rec in
+    "$HERE"/effects/beams.rec) checkpoints="$checkpoints rain-map" ;;
+  esac
+  if ! result=$(python3 "$HERE/check-visual.py" seeds "$WORK/$name" "$RUNS" $checkpoints); then
+    [ "$bad" -eq 0 ] && printf '\n'
+    FAILED=1; bad=1
+    printf '%s\n' "$result"
+  fi
+
+  [ "$bad" -eq 0 ] && printf ' game trace held over %d seeds, %d distinct frame traces; pixels changed at %s\n' \
+                             "$RUNS" "$live" "$checkpoints"
 done
 
 if [ "$FAILED" -ne 0 ]; then
