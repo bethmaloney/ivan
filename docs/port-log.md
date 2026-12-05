@@ -3753,6 +3753,36 @@ were minted with `verify-corpora.sh --update` from a build self-consistent over 
 update rewrote byte-identical copies of the other six. The reason is this section: a trace nobody
 compares against is not an oracle.
 
+### 10.8 The live offscreen map comparison
+
+Phase C starts with a shadow, not presentation. Only the browser target calls the probe. The
+disabled path caches a negative render index and does no source copies, software crop reads,
+WebGL work or GPU readback. With an explicit start index, `drawlist::Flush` sends commands before
+the software replay. Each external source is uploaded from the current WASM RGB565 and optional
+alpha/priority planes for that command's rectangle. Its version is its occurrence in an ordered
+flush, not the address of the bitmap. An alias cut lets the C++ writer mutate `FlagBuffer` only
+after both renderers have consumed the old version. The map and character scratch tile are
+separate render targets on the GPU; neither software plane is a draw source.
+
+The comparator reads the software crop after the last flush, before the panel, messages and
+cursors. It also checks the next software crop before drawing to reject external changes in the
+interval. The GPU carries only that audited rectangle across windows. Everything outside it and
+the scratch tile start each window undefined. Opaque draws establish colour; composition
+propagates unknown inputs rather than declaring matching default pixels. Retained means a known
+pixel not addressed by any map draw rectangle this window. Priority coverage counts defined,
+addressed crop pixels carrying an admit/reject mark from the compositing path, not the number of
+priority tests performed.
+
+The shader implements the bounded untransformed blit, mask, lighting, alpha/priority, fill and
+character-composite path. It uses integer `RGBA16UI` and RGB565's native `/256` floor interpolation,
+not normalized blending. Clipped/transformed blits, rectangles, conditional reads from shadow
+targets and observed off-list target reads/writes are not supported. World map, UI and cursor
+drawing, scaling, and C++ sprite construction (including `BlitAndCopyAlpha`) remain outside the
+shader. The probe needs `OffscreenCanvas` WebGL2 and working integer framebuffer blit/readback.
+No physical GPU/other-browser coverage or performance conclusion: it currently uploads per
+command and draws then copies each affected rectangle. SDL remains authoritative on errors and
+while the probe is running, including its presentation yield.
+
 ## 11. Input out of SDL
 
 Issue #29 plans this in five stages; `PORTING.md` has the table. Stage one moved the keyboard;

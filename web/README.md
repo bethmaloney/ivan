@@ -201,6 +201,32 @@ determines position, not the backing-store size (which also includes device pixe
 owns game scale, hit tests and the map-square conversion. `e2e/pointer.spec.ts` tests this against
 packaged Wasm, including fullscreen, overlay isolation and a primary tap (§11.6).
 
+## Offscreen map comparison — `src/mapcompare/`
+
+`?mapcompare=3814` shadows map render 3814 and the next two. It is off by default; SDL still
+presents the visible game in either case. In the console, `ivanMapCompare.stats()` reports whether
+the probe is waiting, capturing, complete, or unsupported. `complete` means it took all three
+samples, not that every pixel matched. Each frame reports its defined/undefined and retained
+pixel counts, mismatches, the first differing framebuffer coordinate and both packed RGB565
+words. For a valid full comparison, require `undefinedPixels === 0` and `mismatches === 0` in
+all three frames.
+
+Coordinates are unscaled, top-left framebuffer pixels. The default 112×32 crop starts at
+`(480,240)` and is for the Underwater Tunnel fixture. `&mapcrop=x,y,width,height` fixes a different
+crop for all three renders (maximum 8,192 pixels). Select dungeon renders at a stable camera and
+level, with a crop away from cursors and UI. Untouched pixels are counted as retained only if
+the shadow already defined them; it begins with no known pixels. A documented off-list barrier,
+camera/level change, or changed software crop between windows stops the comparison instead of
+seeding it from the software framebuffer.
+
+After assembling `dist/` as above, run `cd web && npm run e2e -- mapcompare.spec.ts`. The spec
+stages the committed `autoplay-2000.rec` in the real browser game's MEMFS and attaches the three
+frame metrics and an SDL canvas screenshot. It uses Chromium/ANGLE SwiftShader. The
+`mapcontrol=unlit` and `mapcontrol=discard-map` arms deliberately break lighting and persistence.
+A separate four-pixel fixture exercises the priority-reject branch the live crop does not reach.
+See [port log §10.8](../docs/port-log.md#108-the-live-offscreen-map-comparison) for the seam and
+what a match does not establish.
+
 ## Sound effects — `src/audio/sfx.ts`
 
 The wasm module decides *what* to play, this decides *how*. Everything up to and

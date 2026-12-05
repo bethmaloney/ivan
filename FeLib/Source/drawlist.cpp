@@ -14,6 +14,7 @@
 
 #include "drawlist.h"
 #include "harness.h"
+#include "mapcompare.h"
 
 bitmap* drawlist::Target = 0;
 std::vector<drawlist::command> drawlist::Commands;
@@ -248,6 +249,11 @@ void drawlist::Close()
 {
   Flush();
 
+#ifdef IVAN_WASM_BROWSER
+  if(mapcompare::Active)
+    mapcompare::End();
+#endif
+
   if(Digesting)
   {
     harness::TraceRender(Renders, WindowCommands, WindowCuts, WindowHash);
@@ -267,6 +273,26 @@ void drawlist::Flush()
 
   if(Digesting)
     Digest();
+
+#ifdef IVAN_WASM_BROWSER
+  if(mapcompare::Active)
+  {
+    mapcompare::Flush();
+    for(const auto& C : Commands)
+    {
+      const auto& D = C.Data;
+      const auto& Spec = Op[C.Op];
+      const int F = Spec.Fields;
+      const v2 Zero(0, 0);
+      mapcompare::Draw(Spec.Name, C.Source, D.Bitmap,
+                       F & SRC ? D.Src : Zero, F & DEST ? D.Dest : Zero,
+                       F & BORDER ? D.Border : Zero, F & LUMINANCE ? D.Luminance : 0,
+                       F & MASK ? D.MaskColor : 0, F & CUSTOM ? D.CustomData : 0);
+      if(!mapcompare::Active)
+        break;
+    }
+  }
+#endif
 
   /* Suspending capture is what stops the replay recording itself, and it is
      needed for more than the blits: DrawRectangle delegates to four line
@@ -349,6 +375,11 @@ void drawlist::Barrier(const bitmap* Written)
   if(Taking)
     return;
 
+#ifdef IVAN_WASM_BROWSER
+  if(mapcompare::Active && (Written == Target || mapcompare::IsTile(Written)))
+    mapcompare::Cut("off-list target write");
+#endif
+
   if(Written == Target)
   {
     /* A write into the target the list cannot carry. Replaying first is what
@@ -364,6 +395,10 @@ void drawlist::Barrier(const bitmap* Written)
     {
       ++Aliases;
       Flush();
+#ifdef IVAN_WASM_BROWSER
+      if(mapcompare::Active)
+        mapcompare::Cut("source alias");
+#endif
       return;
     }
 }
@@ -385,6 +420,11 @@ truth drawlist::Reaches(const bitmap* Source, bitmap* Dest)
 
   if(Dest == Target || Dest == Scratch)
     return true;
+
+#ifdef IVAN_WASM_BROWSER
+  if(mapcompare::Active && (Source == Target || mapcompare::IsTile(Source)))
+    mapcompare::Cut("off-list target read");
+#endif
 
   if(Source == Target || (Scratch && Source == Scratch))
   {

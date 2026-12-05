@@ -35,11 +35,14 @@ export const Bridges: Record<string, Bridge> = {
   ivanInput: {
     source: 'FeLib/Source/whandler.cpp',
     methods: ['next', 'state', 'nextPointer', 'pointerState', 'discardPointer']
+  },
+
+  ivanMapCompare: {
+    source: 'FeLib/Source/mapcompare.cpp',
+    methods: ['firstRender', 'begin', 'flush', 'draw', 'cut', 'end']
   }
 };
 
-/* The directories an EM_JS block can appear in. Main/Source has none today and
-   is scanned anyway: a bridge added there and nowhere else is exactly the case
-   this test exists to catch. */
+/* A bridge added in any of these directories is part of the contract. */
 
 export const SourceDirs: readonly string[] = ['FeLib/Source', 'audio', 'Main/Source'];
