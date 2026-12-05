@@ -34,7 +34,7 @@ export const Bridges: Record<string, Bridge> = {
 
   ivanInput: {
     source: 'FeLib/Source/whandler.cpp',
-    methods: ['next', 'state']
+    methods: ['next', 'state', 'nextPointer', 'pointerState', 'discardPointer']
   }
 };
 

@@ -128,6 +128,10 @@ interface IvanInput {
 
   state(): number;
 
+  nextPointer(): [x: number, y: number, button: number, wheel: number] | undefined;
+  pointerState(): [x: number, y: number, buttons: number];
+  discardPointer(): void;
+
   /* Not called by the game. How many keys are waiting for it. */
 
   pending(): number;
