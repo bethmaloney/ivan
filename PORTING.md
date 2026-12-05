@@ -16,8 +16,9 @@ what each finding was and how it was found is in `docs/port-log.md`.
 
 ## Why the harness exists
 
-IVAN has **no test suite**. No `add_test`, no gtest, no Catch2. Rewriting or porting 100k+ lines of
-25-year-old C++ with no oracle is how forks die, so the oracle came before the port work.
+IVAN had **no test suite** when the port started. Rewriting or porting 100k+ lines of 25-year-old
+C++ with no oracle is how forks die, so the oracle came before the port work. The native FeLib
+unit tests now check individual functions; they do not replace whole-session replays.
 
 The harness records a session, replays it deterministically, and hashes every frame so two builds can
 be compared byte for byte. It also **captures the screen** — as a PNG and as a text layer — which is
@@ -300,9 +301,13 @@ repeatedly, which is what `tools/web/serve.py` is for.
 
 ## Testing
 
-The oracle is three keyboard recordings and one browser pointer recording with golden traces and
-text logs. `tools/corpora/README.md` has the inputs, the checks and how to regenerate the goldens.
-Four scripts answer four different questions:
+The opt-in native CTest suite links the real FeLib implementations and runs without an SDL window
+or game startup. See [AGENTS.md](AGENTS.md#testing) for local commands. The native CI job runs both
+the unit suite and the golden replays.
+
+The whole-game oracle is three keyboard recordings and one browser pointer recording with golden
+traces and text logs. `tools/corpora/README.md` has the inputs, the checks and how to regenerate
+the goldens. Four scripts answer four different questions:
 
 - **`verify-corpora.sh`** compares a build against the committed goldens: *did this build change?*
 - **`compare-targets.sh`** replays each corpus on native and WASM and compares them against each

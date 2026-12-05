@@ -3,7 +3,7 @@
 # The five jobs are the five things that can be wrong, and they are separate so
 # that a failure names one of them:
 #
-#   corpora   the game still plays the way it did      (native build + goldens)
+#   corpora   native C++ contracts and replay goldens   (CTest + corpora)
 #   modules   the page's own JS still holds its end     (node, no browser)
 #   package   the WASM build produces a complete site   (emsdk + dist.py)
 #   browser   the assembled site actually plays         (Playwright on dist/)
@@ -71,9 +71,13 @@ jobs:
       - name: Build native
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
-            -DWIZARD=ON -DPORTABLE_BUILD=ON \
+            -DWIZARD=ON -DPORTABLE_BUILD=ON -DIVAN_BUILD_UNIT_TESTS=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build -j"$(nproc)"
+
+      - name: Run native unit tests
+        working-directory: build
+        run: ctest --output-on-failure
 
       - name: Check native launch guidance
         run: |
