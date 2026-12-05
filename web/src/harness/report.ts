@@ -1,6 +1,6 @@
 /*
  * Crash reports from a browser session. Console API, query options and the
- * three failure paths are in web/README.md; the argument for collecting any of
+ * four failure paths are in web/README.md; the argument for collecting any of
  * this unconditionally is docs/port-log.md §9.6.
  *
  * A trap in the wasm prints a stack trace to a console nobody is looking at and
@@ -267,17 +267,68 @@ export function Take(What: string, Detail: unknown, Cause: unknown = Detail): vo
        : '\n\nNo recording -- started with ?record=off.'));
 }
 
+/* ---- what the game said ---------------------------------------------
+   globalerrorhandler::Abort prints its message to stdout and calls exit(4)
+   (error.cpp:105), so the exit status says that it died and only the output
+   says why. The last lines are kept for that; a line is cut rather than kept
+   whole because an ABORT message is at most 512 bytes and anything longer is
+   not one.
+
+   The two streams are kept apart because they are not equally likely to be the
+   reason: Abort and the allocator's handler both write to stdout, where the
+   game prints almost nothing else, while stderr carries the runtime's own
+   warnings -- one arrives at every new game, just ahead of anything that game
+   then dies of. */
+
+const MaxSaidLines = 12;
+const MaxSaidLine = 600;
+
+const Said: string[] = [];
+const Warned: string[] = [];
+
+function Hear(Into: string[], Line: unknown[]): void {
+  Into.push(Line.map(String).join(' ').slice(0, MaxSaidLine));
+
+  if(Into.length > MaxSaidLines)
+    Into.shift();
+}
+
+/* What the exit is put down to: stdout if it said anything, stderr if not. */
+
+export function LastSaid(): string {
+  return Said.join('\n').trim() || Warned.join('\n').trim();
+}
+
+function LastWarned(): string {
+  return Said.join('\n').trim() ? Warned.join('\n').trim() : '';
+}
+
+/* Chained in front of whatever the shell put there. With nothing there the
+   runtime would have used the console itself, so that is the fallback. */
+
+type Printer = (...Line: unknown[]) => void;
+
+function Listen(Into: string[], Prior: Printer | undefined, Fallback: Printer): Printer {
+  return (...Line: unknown[]) => {
+    Safely('keeping a line of output', () => Hear(Into, Line), undefined);
+    (Prior ?? Fallback)(...Line);
+  };
+}
+
 /* ---- failure paths ---------------------------------------------------
-   Three, and they do not overlap: onAbort for a runtime assertion, a rejected
+   Four, and they do not overlap: onAbort for a runtime assertion, a rejected
    promise for a trap unwinding out of asyncify (which is the shape a wasm trap
-   takes here, because ASYNCIFY means main runs inside a promise), and the error
-   event for anything thrown synchronously on the main thread.
+   takes here, because ASYNCIFY means main runs inside a promise), the error
+   event for anything thrown synchronously on the main thread, and onExit with a
+   status other than zero for the game's own ABORT(), which is none of those: it
+   is an orderly exit(4) that throws nothing and rejects nothing.
 
    Called by main.ts rather than run on import, so that importing this module
    does not require a Module or a window -- the same split music.ts made for its
    autoplay listener. It has to run before ivan.js, which the shell's script
    order guarantees: Module.arguments is read by the runtime at startup and
-   setting it afterwards would silently lose the recording. */
+   setting it afterwards would silently lose the recording, and print, printErr
+   and onExit are read from Module as early. */
 
 export function Install(): void {
   Module.arguments = Argv();
@@ -289,6 +340,27 @@ export function Install(): void {
        Error made now carries the frames the reason string does not. */
     Take('aborted', Reason, Reason instanceof Error ? Reason : new Error(String(Reason)));
     Prior?.(Reason);
+  };
+
+  Module.print = Listen(Said, Module.print, (...Line) => console.log(...Line));
+  Module.printErr = Listen(Warned, Module.printErr, (...Line) => console.warn(...Line));
+
+  const PriorExit = Module.onExit;
+
+  Module.onExit = (Status: number) => {
+    /* Zero is the menu's Quit, a closed window or a replay running out. Anything
+       else is a fatal error: 4 from ABORT(), 1 from the allocator's handler and
+       from a bad argv. exit() is still on the stack, under ABORT's caller. */
+
+    if(Status !== 0) {
+      const Why = LastSaid() || 'no output before the exit';
+      const Also = LastWarned();
+
+      Take('exited with status ' + Status, Also ? Why + '\n\nstderr:\n' + Also : Why,
+           new Error(Why));
+    }
+
+    PriorExit?.(Status);
   };
 
   addEventListener('unhandledrejection', (Event_) => {
@@ -362,4 +434,6 @@ export const Api: IvanHarness = {
 export function Reset(): void {
   Reported = false;
   Listeners.length = 0;
+  Said.length = 0;
+  Warned.length = 0;
 }

@@ -181,6 +181,14 @@ interface IvanModule {
   totalDependencies: number;
 
   onAbort?: (What: unknown) => void;
+
+  /* All three are read by ivan.js as it starts and never again, so the harness
+     chains them in Install() or not at all. onExit exists because the build
+     links with EXIT_RUNTIME; the status is exit()'s argument. */
+
+  onExit?: (Status: number) => void;
+  print?: (...Line: unknown[]) => void;
+  printErr?: (...Line: unknown[]) => void;
   preRun?: (() => void)[] | (() => void);
   FS?: typeof FS;
   IDBFS?: Emscripten.FileSystemType;

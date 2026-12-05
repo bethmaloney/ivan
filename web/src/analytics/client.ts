@@ -28,7 +28,7 @@ export function Make(Key: string, Host: string): Client | null {
     disable_external_dependency_loading: true,
     advanced_disable_flags: true,
 
-    /* The harness already owns the three failure paths and calls Crashed()
+    /* The harness already owns the four failure paths and calls Crashed()
        from them; a second set of listeners would report every crash twice. */
 
     capture_exceptions: false,
