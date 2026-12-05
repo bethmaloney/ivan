@@ -302,43 +302,86 @@ button:hover {
   image-rendering: crisp-edges;
 }
 
+/* ---- browser-drawn game screens -------------------------------------------
+   Styled as the game's own lists and placed, like the passive log, from the canvas:
+   at the default layout's list area (x 27, y 42, 650 wide, down to y 445 of 800x600). */
+
 .game-modal {
-  box-sizing: border-box;
-  width: min(50rem, 92vw);
-  max-height: min(42rem, 86dvh);
-  padding: clamp(.75rem, 3vw, 1.5rem);
-  border: 1px solid var(--char);
-  color: #eee1cb;
-  background: #16110d;
-  font: 500 1rem / 1.45 'Spectral', Georgia, serif;
+  --u: calc(var(--frame-w) / 800);
+  --w: min(98vw, max(calc(650 * var(--u)), 24rem));
+  --top: max(1dvh, calc(var(--frame-y) + 42 * var(--u)));
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  left: clamp(1vw, calc(var(--frame-x) + 27 * var(--u)), calc(99vw - var(--w)));
+  top: var(--top);
+  width: var(--w);
+  max-width: none;
+  max-height: min(max(calc(403 * var(--u)), 50dvh), calc(99dvh - var(--top)));
+  padding: calc(11 * var(--u)) 0 calc(9 * var(--u));
+  border: max(2px, calc(2 * var(--u))) solid #525252;
+  border-radius: 0;
+  box-shadow: 0 0 0 1px #000, 0 .5rem 2rem rgb(0 0 0 / .6);
+  color: #fff;
+  background: #000;
+  font: 600 max(14px, calc(13.5 * var(--u))) / 1.3 'Spectral', Georgia, serif;
 }
-.game-modal[open], .game-modal-body {
+.game-modal[open], .game-modal-body { display: flex; flex-direction: column; }
+.game-modal::backdrop { background: rgb(0 0 0 / .35); }
+.game-modal header {
   display: flex;
-  flex-direction: column;
-  gap: .65rem;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1em;
+  padding: 0 calc(13 * var(--u));
 }
-.game-modal::backdrop { background: rgb(0 0 0 / .72); }
-.game-modal header { display: flex; justify-content: space-between; gap: 1rem; align-items: center; }
-.game-modal h2 { margin: 0; font-size: 1.5rem; }
-.game-modal button, .game-modal input { font: inherit; padding: .2rem .65rem; }
-.game-modal-body { min-height: 0; flex: 1; }
-.game-modal input { align-self: start; max-width: 100%; }
+.game-modal h2 { margin: 0; font: inherit; color: #fff; }
+.game-modal button {
+  font: inherit;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #949494;
+  border: 0;
+  padding: 0 .2em;
+}
+.game-modal button::before { content: '[Esc] '; color: #525252; }
+.game-modal button:hover { color: #fff; }
+.game-modal :focus-visible { outline: 1px solid #949494; outline-offset: 1px; }
+.game-modal-body { min-height: 0; flex: 1; margin-top: .35em; gap: .2em; }
+.game-modal input {
+  align-self: start;
+  width: min(22em, calc(100% - 26 * var(--u)));
+  margin: 0 calc(13 * var(--u));
+  padding: .1em .4em;
+  font: inherit;
+  color: #fff;
+  background: #000;
+  border: 1px solid #525252;
+  border-radius: 0;
+}
+.game-modal input::placeholder { color: #6b6b6b; }
+.game-modal input:focus-visible { border-color: #949494; outline: 0; }
 .history-rows {
   flex: 1;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  padding: .4rem .7rem;
-  border: 1px solid var(--char);
-  background: #0c0907;
+  scrollbar-width: thin;
+  scrollbar-color: #525252 #000;
+  padding: .4em calc(13 * var(--u));
+  mask-image: linear-gradient(transparent, #000 .4em, #000 calc(100% - .4em), transparent);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
   touch-action: pan-y;
 }
-.history-rows .message-clock { font-size: .85em; color: #d7b587; }
-.history-hint { margin: 0; color: #cfbaa0; font-size: .875rem; }
+.game-modal .history-rows:focus-visible { outline: 0; }
+.history-rows ::selection { color: #000; background: #949494; }
+.history-hint { margin: 0; padding: 0 calc(13 * var(--u)); }
+.history-hint:last-child { margin-top: .35em; }
+.history-hint[hidden] { display: none; }
+.history-help { color: #949494; }
 
 /* ---- loading ----------------------------------------------------------- */
 

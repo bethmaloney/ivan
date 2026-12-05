@@ -13,7 +13,12 @@ test('history takes exclusive input, scrolls natively, and returns focus without
 
   await Press(page, [...Start, 'Shift+KeyM']);
   await expect(Entries).toBeFocused();
-  const Short = (await History.boundingBox())!.height;
+  const Frame = (await Canvas.boundingBox())!;
+  const Box = (await History.boundingBox())!;
+  expect(Box.x).toBeGreaterThan(Frame.x);
+  expect(Box.y).toBeGreaterThan(Frame.y);
+  expect(Box.x + Box.width).toBeLessThan(Frame.x + Frame.width);
+  const Short = Box.height;
   await page.keyboard.press('Escape');
   await expect(Canvas).toBeFocused();
 

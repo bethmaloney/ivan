@@ -22,6 +22,10 @@ export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => 
   let View: ModalView | undefined;
   let Result: ReturnType<IvanModal['takeResult']>;
   const Dismiss = () => { Result ??= 'dismissed'; };
+  const Place = () => {
+    const { x, y, width } = Canvas.getBoundingClientRect();
+    Dialog.style.cssText = `--frame-x:${x}px;--frame-y:${y}px;--frame-w:${width}px`;
+  };
 
   Dialog.querySelector('button')?.addEventListener('click', Dismiss);
   Dialog.addEventListener('cancel', (E) => {
@@ -52,6 +56,8 @@ export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => 
       Title.textContent = 'Message history';
       View = MessageHistory(Body, Snapshot, Dismiss);
       Dialog.dataset.screen = Screen;
+      Place();
+      addEventListener('resize', Place);
       CaptureModalInput();
       Dialog.showModal();
       View.focus();
@@ -64,6 +70,7 @@ export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => 
       const Taken = Result;
       Result = View = undefined;
       Dialog.close();
+      removeEventListener('resize', Place);
       Body.replaceChildren();
       delete Dialog.dataset.screen;
       Canvas.focus({ preventScroll: true });

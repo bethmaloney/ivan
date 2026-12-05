@@ -21,7 +21,8 @@ export function MessageHistory(Body: HTMLElement, Json: string, Dismiss: () => v
   Search.setAttribute('aria-label', 'Filter messages');
   Search.placeholder = 'Filter messages…';
   Search.hidden = Help.hidden = true;
-  Help.className = Status.className = 'history-hint';
+  Help.className = 'history-hint history-help';
+  Status.className = 'history-hint';
   Help.textContent = 'Down / Page Down: older · Up / Page Up: newer · Home: newest · End: oldest'
     + ' · Space: older or close · Ctrl+F: filter · Ctrl+Delete: clear filter';
   Body.replaceChildren(Search, Scroll, Help, Status);
@@ -30,12 +31,14 @@ export function MessageHistory(Body: HTMLElement, Json: string, Dismiss: () => v
     const Line = document.createElement('div');
     Line.dataset.entryId = String(id);
     Line.style.color = MessageColor(color);
-    const Time = document.createElement('span');
-    Time.className = 'message-clock';
-    Time.textContent = time;
-    if(time)
-      Line.append(Time);
-    Line.append(text);
+    const Prefix = time || /^ +/.exec(text)?.[0];
+    if(Prefix) {
+      const Clock = document.createElement('span');
+      Clock.className = 'message-clock';
+      Clock.textContent = Prefix;
+      Line.append(Clock);
+    }
+    Line.append(time ? text : text.slice(Prefix?.length ?? 0));
     return Line;
   });
 
@@ -49,8 +52,8 @@ export function MessageHistory(Body: HTMLElement, Json: string, Dismiss: () => v
     Filter = FilterText;
     Scroll.replaceChildren(...Visible);
     Status.textContent = Filter
-      ? `Filtered: ${Visible.length} of ${Lines.length} entries · F1 for controls`
-      : 'Esc to close · F1 for controls';
+      ? `- Filtered: ${Visible.length} of ${Lines.length} entries (Press F1 for help) -`
+      : '- Esc to close (Press F1 for help) -';
     Newest();
     return true;
   };

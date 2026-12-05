@@ -136,8 +136,10 @@ filtering preserves them. Text is selectable, wheel/touch use native scrolling, 
 at the newest entry. It keeps the inverse list's keyboard directions: Down/Page Down and Space
 page older, Up/Page Up page newer, Home goes to newest and End to oldest. Space at the oldest end,
 Escape, middle click, or Close dismisses; F1 and Ctrl+F/Ctrl+Delete stay local. The passive scroll
-anchor is not changed. Live recordings write one canonical Escape for the software replay instead
-of recording browser-local gestures. A replay never opens a DOM modal, even in the browser.
+anchor is not changed. It is drawn as the raster lists are -- black panel, `DARK_GRAY` rule, white
+topic and `- ... -` footer -- and placed from the canvas over the default list area, so a short
+history sits where the raster one would and a long one fills the map. Live recordings write one
+canonical Escape for the software replay instead of recording browser-local gestures. A replay never opens a DOM modal, even in the browser.
 
 ### What is measured, and what that does and does not cover
 
