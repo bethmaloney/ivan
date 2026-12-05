@@ -10,7 +10,10 @@
  *
  */
 
+#include <cstdio>
+
 #include "drawlist.h"
+#include "harness.h"
 
 bitmap* drawlist::Target = 0;
 std::vector<drawlist::command> drawlist::Commands;
@@ -25,6 +28,9 @@ ulong drawlist::Composites = 0;
 ulong drawlist::Taken = 0;
 ulong drawlist::Sublists = 0;
 const bitmap* (*drawlist::Stabilise)(const bitmap*) = 0;
+truth drawlist::Digesting = false;
+int (*drawlist::Name)(const bitmap*, char*, int) = 0;
+truth (*drawlist::Locate)(v2, v2&) = 0;
 
 namespace drawlist
 {
@@ -41,6 +47,195 @@ namespace
      across windows by being a static itself. */
 
   std::vector<drawlist::command> TakeBuffer;
+
+  /* FNV-1a, 64 bits, as harness.cpp hashes a frame and for its reason. */
+
+  typedef unsigned long long hash64;
+  const hash64 FNVOffsetBasis = 14695981039346656037ULL;
+  const hash64 FNVPrime = 1099511628211ULL;
+
+  inline void HashByte(hash64& Hash, uchar Byte)
+  {
+    Hash ^= Byte;
+    Hash *= FNVPrime;
+  }
+
+  /* One capture window's digest, carried across the flushes a barrier forces
+     inside it. LastTile is the composite tile most recently written to. */
+
+  hash64 WindowHash = FNVOffsetBasis;
+  ulong WindowCommands = 0;
+  ulong WindowCuts = 0;
+  const bitmap* LastTile = 0;
+
+  enum { SOURCE = 1, SRC = 2, DEST = 4, BORDER = 8, LUMINANCE = 16, MASK = 32,
+         CUSTOM = 64, BLIT = SOURCE|SRC|DEST|BORDER };
+
+  /* The fields each op reads, and no others: CustomData is the caller's draw
+     flags on a blit and no blitter looks at it, and a field nothing reads is
+     one nothing has to have initialised (§6.6). LUMINANCE on the two Normal
+     blits is Flags, which shares its storage. Indexed by drawlist::op. */
+
+  const struct { cchar* Name; int Fields; } Op[drawlist::OP_COUNT] =
+  {
+    { "blit", BLIT|LUMINANCE },
+    { "lum", BLIT|LUMINANCE },
+    { "mask", BLIT|LUMINANCE|MASK },
+    { "lummask", BLIT|LUMINANCE|MASK },
+    { "alphamask", BLIT|MASK },
+    { "alphalum", BLIT|LUMINANCE|MASK },
+    { "pri", BLIT|LUMINANCE|MASK },
+    { "alphapri", BLIT|LUMINANCE|MASK },
+    { "fast", SOURCE },
+    { "fastpos", SOURCE|DEST },
+    { "fill", DEST|BORDER|MASK },
+    { "rect", DEST|BORDER|MASK|CUSTOM },
+    { "clear", MASK },
+    { "pixel", DEST|MASK|LUMINANCE|CUSTOM },
+    { "fillpri", CUSTOM }
+  };
+
+  /* A source nothing names is its content: fluid and web pictures are
+     generated per entity and have no smaller identity (§10.3). Read at flush
+     time, which is sound because the alias barrier flushes before any write
+     to a bitmap a pending command still names. */
+
+  int NamePixels(const bitmap* Source, char* Buffer, int Size)
+  {
+    cv2 S = Source->GetSize();
+    hash64 Hash = FNVOffsetBasis;
+
+    for(int y = 0; y < S.Y; ++y)
+      for(int x = 0; x < S.X; ++x)
+      {
+        HashByte(Hash, uchar(Source->GetImage()[y][x]));
+        HashByte(Hash, uchar(Source->GetImage()[y][x] >> 8));
+      }
+
+    cchar* Planes = "";
+
+    if(Source->GetAlphaMap())
+    {
+      Planes = "a";
+
+      for(int y = 0; y < S.Y; ++y)
+        for(int x = 0; x < S.X; ++x)
+          HashByte(Hash, Source->GetAlphaMap()[y][x]);
+    }
+
+    if(Source->GetPriorityMap())
+    {
+      Planes = *Planes ? "ap" : "p";
+
+      for(int y = 0; y < S.Y; ++y)
+        for(int x = 0; x < S.X; ++x)
+          HashByte(Hash, Source->GetPriorityMap()[y][x]);
+    }
+
+    return snprintf(Buffer, Size, "pixels:%dx%d%s:%016llx", S.X, S.Y, Planes, Hash);
+  }
+
+  int Describe(const drawlist::command& C, char* Line, int Size)
+  {
+    cblitdata& D = C.Data;
+    cint Fields = Op[C.Op].Fields;
+    ctruth ToTarget = D.Bitmap == drawlist::Target;
+
+    if(!ToTarget)
+      LastTile = D.Bitmap;
+
+    int n = snprintf(Line, Size, "%s %s", Op[C.Op].Name, ToTarget ? "target" : "scratch");
+
+    if(Fields & SOURCE)
+    {
+      n += snprintf(Line + n, Size - n, " src=");
+      int Named = 0;
+
+      /* The two sources the list itself writes are named by role: their
+         pixels are whatever the commands before this one made them. */
+
+      if(C.Source == drawlist::Target)
+        Named = snprintf(Line + n, Size - n, "target");
+      else if(C.Source == LastTile || C.Source == drawlist::Scratch)
+        Named = snprintf(Line + n, Size - n, "scratch");
+      else if(drawlist::Name)
+        Named = drawlist::Name(C.Source, Line + n, Size - n);
+
+      if(!Named)
+        Named = NamePixels(C.Source, Line + n, Size - n);
+
+      n += Named;
+    }
+
+    if(Fields & SRC)
+      n += snprintf(Line + n, Size - n, " s=%d,%d", D.Src.X, D.Src.Y);
+
+    if(Fields & DEST)
+      n += snprintf(Line + n, Size - n, " d=%d,%d", D.Dest.X, D.Dest.Y);
+
+    if(Fields & BORDER)
+      n += snprintf(Line + n, Size - n, " b=%d,%d", D.Border.X, D.Border.Y);
+
+    /* 32 bits of it: col24 is 64 wide natively and shares a union with an
+       int, so a caller that set Flags never wrote the upper half. */
+
+    if(Fields & LUMINANCE)
+      n += snprintf(Line + n, Size - n, " l=%06x", uint(D.Luminance));
+
+    if(Fields & MASK)
+      n += snprintf(Line + n, Size - n, " m=%04x", uint(D.MaskColor) & 0xFFFF);
+
+    if(Fields & CUSTOM)
+      n += snprintf(Line + n, Size - n, " c=%u", uint(D.CustomData));
+
+    return n;
+  }
+
+  void HashLine(cchar* Line, int Length)
+  {
+    for(int c = 0; c < Length; ++c)
+      HashByte(WindowHash, uchar(Line[c]));
+
+    HashByte(WindowHash, '\n');
+  }
+
+  /* A flush that is not the window's first is a cut a barrier forced, and
+     where the list is cut is part of what it draws. */
+
+  void Digest()
+  {
+    char Line[384];
+    ctruth Listing = harness::IsListingDraws();
+
+    if(WindowCommands)
+    {
+      ++WindowCuts;
+      HashLine("cut", 3);
+
+      if(Listing)
+        harness::ListDraw("cut");
+    }
+
+    for(size_t c = 0; c < drawlist::Commands.size(); ++c)
+    {
+      const drawlist::command& C = drawlist::Commands[c];
+      int n = Describe(C, Line, sizeof(Line));
+      HashLine(Line, n);
+
+      if(Listing)
+      {
+        v2 Square;
+
+        if(Op[C.Op].Fields & DEST && C.Data.Bitmap == drawlist::Target
+           && drawlist::Locate && drawlist::Locate(C.Data.Dest, Square))
+          snprintf(Line + n, sizeof(Line) - n, " # square %d,%d", Square.X, Square.Y);
+
+        harness::ListDraw(Line);
+      }
+    }
+
+    WindowCommands += drawlist::Commands.size();
+  }
 }
 
 void drawlist::Open(bitmap* Bitmap)
@@ -56,6 +251,15 @@ void drawlist::Open(bitmap* Bitmap)
 void drawlist::Close()
 {
   Flush();
+
+  if(Digesting)
+  {
+    harness::TraceRender(Renders, WindowCommands, WindowCuts, WindowHash);
+    WindowHash = FNVOffsetBasis;
+    WindowCommands = WindowCuts = 0;
+    LastTile = 0;
+  }
+
   Target = 0;
   ++Renders;
 }
@@ -64,6 +268,9 @@ void drawlist::Flush()
 {
   if(Commands.empty())
     return;
+
+  if(Digesting)
+    Digest();
 
   /* Suspending capture is what stops the replay recording itself, and it is
      needed for more than the blits: DrawRectangle delegates to four line

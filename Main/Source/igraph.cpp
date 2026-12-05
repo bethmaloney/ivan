@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "igraph.h"
+#include "drawlist.h"
 #include "felist.h"
 #include "bitmap.h"
 #include "graphics.h"
@@ -62,6 +63,46 @@ col16 igraph::CursorColor[CURSOR_TYPES] = { MakeRGB16(40, 40, 40),
 bitmap* igraph::BackGround;
 int igraph::CurrentColorType = -1;
 
+/* What the draw-list digest names a source by (drawlist.h, §10.7): the
+   graphicid that minted a tile, field by field in the order the save writes
+   it, or a whole-sheet graphic's index. Anything else returns 0 and is
+   identified by its pixels. */
+
+static int NameDrawSource(const bitmap* Source, char* Buffer, int Size)
+{
+  tilemap::iterator Tile;
+
+  if(igraph::IdentifyTile(Source, Tile))
+  {
+    const graphicid& G = Tile->first;
+    return snprintf(Buffer, Size,
+                    "tile:%u@%u,%u:%u:%04x:%04x.%04x.%04x.%04x:%02x.%02x.%02x.%02x"
+                    ":%02x:%u.%u.%u:%04x.%02x:%u:%d,%d"
+                    ":%02x%02x%02x%02x:%02x%02x%02x%02x:%u:%u",
+                    G.FileIndex, G.BitmapPosX, G.BitmapPosY, G.Frame, G.SpecialFlags,
+                    G.Color[0], G.Color[1], G.Color[2], G.Color[3],
+                    G.Alpha[0], G.Alpha[1], G.Alpha[2], G.Alpha[3],
+                    G.BaseAlpha, G.SparkleFrame, G.SparklePosX, G.SparklePosY,
+                    G.OutlineColor, G.OutlineAlpha, G.FlyAmount,
+                    G.Position.X, G.Position.Y,
+                    G.RustData[0], G.RustData[1], G.RustData[2], G.RustData[3],
+                    G.BurnData[0], G.BurnData[1], G.BurnData[2], G.BurnData[3],
+                    G.Seed, G.WobbleData);
+  }
+
+  cint Graphic = igraph::IdentifyGraphic(Source);
+  return Graphic >= 0 ? snprintf(Buffer, Size, "graphic:%d", Graphic) : 0;
+}
+
+/* The inverse of game::CalculateScreenCoordinates. */
+
+static truth LocateDrawSquare(v2 Pixel, v2& Square)
+{
+  Square = v2((Pixel.X >> 4) + game::GetCamera().X - 1,
+              (Pixel.Y >> 4) + game::GetCamera().Y - 2);
+  return true;
+}
+
 void igraph::Init()
 {
   static truth AlreadyInstalled = false;
@@ -69,6 +110,8 @@ void igraph::Init()
   if(!AlreadyInstalled)
   {
     AlreadyInstalled = true;
+    drawlist::Name = NameDrawSource;
+    drawlist::Locate = LocateDrawSquare;
     graphics::Init();
     graphics::SetMode("IVAN " IVAN_VERSION,
 #ifndef MAC_APP

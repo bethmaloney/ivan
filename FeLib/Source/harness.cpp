@@ -39,6 +39,7 @@ truth harness::Replaying = false;
 truth harness::Tracing = false;
 truth harness::CapturingText = false;
 truth harness::Headless = false;
+truth harness::ListingDraws = false;
 ulong harness::RandCount = 0;
 ulong harness::GameRandCount = 0;
 ulong harness::VisualRandCount = 0;
@@ -59,6 +60,8 @@ ulong harness::NestedBrackets = 0;
 static std::ofstream RecordFile;
 static std::ofstream TraceFile;      /* the game trace */
 static std::ofstream FrameTraceFile; /* the frame trace */
+static std::ofstream DrawTraceFile;  /* the draw-list trace */
+static std::ofstream DrawListFile;   /* --draw-list, the commands themselves */
 static std::ifstream ReplayFile;
 
 static cchar* ReplayFileName = 0;
@@ -102,6 +105,11 @@ cint RecordVersion = 1;
    partially understand, so the version is on both halves and both are 2. */
 
 cint TraceVersion = 2;
+
+/* The draw trace's own: it moves when the text a command is written as moves
+   (drawlist.cpp's Describe), which is a change neither other trace sees. */
+
+cint DrawTraceVersion = 1;
 cint LineSize = 512;
 
 /* FNV-1a, 64 bits. Not 32: over a corpus of the size a differential run
@@ -379,6 +387,33 @@ static void OpenFrameTrace(cchar* Name)
                  " differ" << std::endl;
 }
 
+static void OpenDrawTrace(cchar* Name)
+{
+  DrawTraceFile.open(Name);
+
+  if(!DrawTraceFile.is_open())
+    Fail(festring("cannot open draw trace file ") << Name << " for writing");
+
+  drawlist::Digesting = true;
+
+  char Buf[128];
+  snprintf(Buf, sizeof(Buf), "{\"trace\":\"draws\",\"ver\":%d,\"visual_seed\":%lu}\n",
+           DrawTraceVersion, VisualSeed);
+  DrawTraceFile << Buf;
+  DrawTraceFile.flush();
+}
+
+static void OpenDrawList(cchar* Name)
+{
+  DrawListFile.open(Name);
+
+  if(!DrawListFile.is_open())
+    Fail(festring("cannot open draw list file ") << Name << " for writing");
+
+  drawlist::Digesting = true;
+  harness::ListingDraws = true;
+}
+
 void harness::ParseArgs(int argc, char** argv)
 {
   static truth Parsed = false;
@@ -392,6 +427,8 @@ void harness::ParseArgs(int argc, char** argv)
   cchar* ReplayName = 0;
   cchar* TraceName = 0;
   cchar* FrameTraceName = 0;
+  cchar* DrawTraceName = 0;
+  cchar* DrawListName = 0;
   cchar* TextName = 0;
 
   for(int c = 1; c < argc; ++c)
@@ -406,6 +443,10 @@ void harness::ParseArgs(int argc, char** argv)
       TraceName = NextArg(argc, argv, c);
     else if(Arg == "--frame-trace")
       FrameTraceName = NextArg(argc, argv, c);
+    else if(Arg == "--draw-trace")
+      DrawTraceName = NextArg(argc, argv, c);
+    else if(Arg == "--draw-list")
+      DrawListName = NextArg(argc, argv, c);
     else if(Arg == "--shot")
       ShotName = NextArg(argc, argv, c);
     else if(Arg == "--shot-dir")
@@ -454,7 +495,7 @@ void harness::ParseArgs(int argc, char** argv)
   }
 
   if(!RecordName && !ReplayName && !TraceName && !FrameTraceName
-     && !SeedOverrideSet && !ShotName && !ShotDirName && !TextName)
+     && !DrawTraceName && !DrawListName && !SeedOverrideSet && !ShotName && !ShotDirName && !TextName)
     return;
 
   /* Before anything is opened: the first open would already have truncated the
@@ -470,6 +511,18 @@ void harness::ParseArgs(int argc, char** argv)
   RejectSameFile("--replay", ReplayName, "--frame-trace", FrameTraceName);
   RejectSameFile("--trace", TraceName, "--frame-trace", FrameTraceName);
   RejectSameFile("--frame-trace", FrameTraceName, "--text", TextName);
+
+  cchar* const Other[][2] = { { "--record", RecordName }, { "--replay", ReplayName },
+                              { "--trace", TraceName }, { "--frame-trace", FrameTraceName },
+                              { "--text", TextName }, { "--draw-list", DrawListName } };
+
+  for(size_t c = 0; c < sizeof(Other) / sizeof(*Other); ++c)
+  {
+    RejectSameFile("--draw-trace", DrawTraceName, Other[c][0], Other[c][1]);
+
+    if(c + 1 < sizeof(Other) / sizeof(*Other))
+      RejectSameFile("--draw-list", DrawListName, Other[c][0], Other[c][1]);
+  }
 
   /* The shot sidecar is derived from the shot name, so a shot called foo.txt
      would have its own text layer overwrite it, and one called foo.rec would
@@ -520,6 +573,12 @@ void harness::ParseArgs(int argc, char** argv)
 
   if(FrameTraceName)
     OpenFrameTrace(FrameTraceName);
+
+  if(DrawTraceName)
+    OpenDrawTrace(DrawTraceName);
+
+  if(DrawListName)
+    OpenDrawList(DrawListName);
 
   if(TextName)
     OpenTextLog(TextName);
@@ -596,6 +655,12 @@ void harness::Shutdown()
     TraceFile.flush();
     TraceFile.close();
   }
+
+  if(DrawTraceFile.is_open())
+    DrawTraceFile.close();
+
+  if(DrawListFile.is_open())
+    DrawListFile.close();
 
   if(ReplayFile.is_open())
     ReplayFile.close();
@@ -1279,6 +1344,43 @@ void harness::TraceFrame()
      reaches atexit, and the frames just before a crash are the ones wanted. */
 
   FrameTraceFile.flush();
+}
+
+/* One record per map render whose list differs from the render before it, the
+   rule the other two traces follow. "render" counts capture windows from the
+   first, so a gap is that many repeats. No frame number, for the reason the
+   game trace has none: FrameIndex belongs to the trace this one outlives.
+   "rng" is what a record is cross-referenced by, as a recording's K lines
+   are. */
+
+void harness::TraceRender(ulong Render, ulong Commands, ulong Cuts, hash64 Hash)
+{
+  static hash64 LastDrawHash = 0;
+  static ulong DrawIndex = 0;
+  char Buf[192];
+
+  if(ListingDraws)
+  {
+    snprintf(Buf, sizeof(Buf), "= render %lu cmds %lu cuts %lu hash %016llx\n",
+             Render, Commands, Cuts, Hash);
+    DrawListFile << Buf;
+  }
+
+  if(!DrawTraceFile.is_open() || (DrawIndex && Hash == LastDrawHash))
+    return;
+
+  LastDrawHash = Hash;
+  snprintf(Buf, sizeof(Buf),
+           "{\"render\":%lu,\"cmds\":%lu,\"cuts\":%lu,\"hash\":\"%016llx\","
+           "\"rng\":%lu,\"index\":%lu}\n",
+           Render, Commands, Cuts, Hash, RandCount, DrawIndex++);
+  DrawTraceFile << Buf;
+  DrawTraceFile.flush();
+}
+
+void harness::ListDraw(cchar* Line)
+{
+  DrawListFile << Line << '\n';
 }
 
 /* Field by field rather than memcmp. gamestate has four bytes of padding

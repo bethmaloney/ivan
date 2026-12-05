@@ -76,6 +76,13 @@ autoplay-2000, now 0 — §10.4), and a square's map memory is a list of draw co
 crosses in phase C. Until then graphics is still C++, and the count that says how much of it the
 original plan had accounted for is §10.5.
 
+**Phase B has landed too, and it is harness only.** Each map render's list is hashed into a third
+trace, `draws.jsonl`, with a golden per corpus (§10.7). Native and WASM agree on it on all three
+corpora, and — the point of doing it before phase C rather than during — it agrees with the frame
+hash about which corpora match, in both planted directions: change one command and both move; change
+only the replay and `compare-targets.sh` reports the two oracles disagreeing. The frame hash is what
+phase C retires; this is what is left standing to check the page's input against.
+
 ### What is measured, and what that does and does not cover
 
 | | |
@@ -85,6 +92,7 @@ original plan had accounted for is §10.5.
 | Each corpus at thirteen display configs (six zooms, seven windows to 2560x1440), one build | **the same game-stream position (`grng`)** in every arm, nothing pinned (§6.10a) |
 | Each corpus at six `--visual-seed` values, one build | **a byte-identical game trace**, and a frame trace that differs — the liveness half (§6.10d) |
 | Native vs WASM, all three corpora | trace, text log, screenshot, sidecar, `.wm` and every level file **byte-identical** |
+| Native vs WASM, the draw list — 229,297 commands on the longest corpus | **byte-identical digests**, and the same verdict as the frame hash on every corpus (§10.7) |
 | Native `--headless` vs native windowed | **byte-identical** on every artifact |
 | valgrind uninitialized reads, every corpus | **0 errors / 0 contexts** |
 | Uninitialized bytes reaching a level file | **0**, at two `MALLOC_PERTURB_` values |
@@ -214,7 +222,9 @@ answer four different questions and you want all of them:
 
 - **`verify-corpora.sh`** compares a build against the committed goldens: *did this build change?*
 - **`compare-targets.sh`** replays each corpus on native and WASM and compares them against each
-  other: *do these two builds agree?*
+  other: *do these two builds agree?* It asks that of the pixels and of the draw list separately and
+  fails if the two answers differ (§10.7); when the list differs it prints the first differing
+  command.
 - **`compare-configs.sh`** replays each corpus at every `DungeonGfxScale` and several window sizes
   on one build and compares the game-stream draw count: *does one build agree with itself when the
   player configured it differently?* It is the newest and the narrowest — one integer per corpus,
@@ -282,6 +292,13 @@ longer corpora were generated.
 --frame-trace [file]  Write the presentation's JSONL trace: one record per frame
                       whose pixels differ from the previous frame's, carrying a
                       hash of the double buffer.
+--draw-trace [file]   Write the draw list's JSONL trace: one record per map render
+                      whose list differs from the render before, carrying a hash
+                      of the commands. Presentation, but it outlives the frame
+                      trace: the list is what the page will consume (§10.7).
+--draw-list [file]    Write every draw command as a line of text -- the op, the
+                      tile it names, where it lands. Tens of megabytes; it is
+                      what compare-targets.sh reads when the hashes differ.
 --seed     [number]   Pin the RNG seed. Continuing a saved game ignores this
                       (the seed is stored in the save).
 --visual-seed [n|random]
@@ -397,8 +414,10 @@ whole table.
 
 ### Trace format
 
-Two files, and **which one a fact belongs in is the question worth getting right** (§6.10d). The game
-trace outlives the renderer; the frame trace is replaced by whatever draws the game next.
+Three files, and **which one a fact belongs in is the question worth getting right** (§6.10d). The game
+trace outlives the renderer; the frame trace is replaced by whatever draws the game next; the draw
+trace is presentation that outlives the renderer anyway, because the list it hashes is what the next
+renderer is handed (§10.7).
 
 ```json
 {"trace":"game","ver":2,"seed":999}
@@ -408,6 +427,11 @@ trace outlives the renderer; the frame trace is replaced by whatever draws the g
 ```json
 {"trace":"frames","ver":2,"visual_seed":6818,"w":800,"h":600}
 {"frame":1,"hash":"1f9775f69f20a1a2","vrng":0,"index":0}
+```
+
+```json
+{"trace":"draws","ver":1,"visual_seed":6818}
+{"render":0,"cmds":86,"cuts":0,"hash":"060d7731405ab406","rng":35502,"index":0}
 ```
 
 The game trace is sampled from `game::Run`'s loop — one iteration is one step of the game, and none
@@ -420,6 +444,13 @@ both files take from the game.
 The frame trace is sampled from `BlitDBToScreen`. Frames identical to the preceding one are omitted,
 so frame numbers skip, and `vrng` — the presentation generator's draws — is the only draw count in
 it.
+
+The draw trace is sampled where a map render's capture window closes. `hash` is over the render's
+commands written as text — the op, the source by `graphicid` or by content and never by pointer, and
+the fields that op reads — with a line for every cut a barrier forced; `cmds` and `cuts` count both.
+Renders whose list repeats the one before are omitted, so `render` skips. It carries no frame number,
+for the game trace's reason, and `rng` is how a record is found in `game.jsonl`. `--draw-list` writes
+the hashed lines themselves, which is how a moved hash becomes a named tile on a named square.
 
 **`rng` is the diagnostic that matters.** When two builds diverge, the RNG counter localises it to a
 specific draw — usually long before anything visible changes. Without it you are bisecting pixels;
@@ -586,3 +617,4 @@ The ones worth knowing about before touching anything:
 | §9.12 | why the bridge contract test exists, and what the browser suite is replacing |
 | §10.1 | the draw list, its two barriers, and why intercepting before the delegation makes the capture complete |
 | §10.5 | what the map render actually writes, and the three claims in issue #16 that measurement corrected |
+| §10.7 | the draw-list digest: why it is a third trace, what names a source, and the two planted failures that checked it against the frame hash |
