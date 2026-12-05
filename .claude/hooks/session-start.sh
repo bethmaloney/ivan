@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Provision a Claude Code on the web container for the three builds in CLAUDE.md.
+# Provision a Claude Code on the web container for the three builds in AGENTS.md.
 # The container is ephemeral and starts with none of this; its state is cached
 # after the hook completes, so a second session gets the fast path throughout.
 #

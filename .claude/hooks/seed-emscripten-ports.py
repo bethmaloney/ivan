@@ -138,7 +138,7 @@ def main() -> int:
     for err in sorted(set(re.findall(r"HTTP Error \d+: .*", log))):
         print(f"  {err}")
     print("\n  The native build and web/ are unaffected; both WASM targets cannot")
-    print("  build until these resolve. See CLAUDE.md.")
+    print("  build until these resolve. See AGENTS.md.")
     return 1
 
 
