@@ -593,7 +593,8 @@ SDL-only overlays) and the most recent WebGL failure (`creation_failure`, `conte
 `load_failure`, `render_failure`), or `opt_out` for an explicit SDL choice.
 Ordinary SDL default use without a failure is not a fallback. `gpu` is the
 WebGL driver string `ivanMapView.stats()` shows, or the same query on the
-existing SDL WebGL context (`null` if unavailable). It can distinguish GPU and
+existing SDL WebGL context at the first map present (`null` if unavailable).
+It can distinguish GPU and
 driver models; there is no new ID, storage, context creation, or pixel readback.
 
 `renders` counts map draws and `presents` counts frames with a new map draw.

@@ -130,7 +130,17 @@ for(const Mode of ['webgl', 'sdl', 'refused'] as const) {
       await Hide();
       await expect.poll(Reports).toHaveLength(1);
     }
-    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+    await page.evaluate(() => {
+      const GL = Module.ctx;
+      // The runtime may already have lost the SDL context at pagehide.
+      delete Module.ctx;
+      try {
+        window.dispatchEvent(new PageTransitionEvent('pagehide'));
+      } finally {
+        if(GL)
+          Module.ctx = GL;
+      }
+    });
     await expect.poll(Reports).toHaveLength(1);
 
     const Props = Reports()[0]!.properties;

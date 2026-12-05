@@ -4,13 +4,14 @@ import { Collect, Observe } from './map.ts';
 
 test('a map session sends once and only after a map present', () => {
   let Time = 0;
-  const Map = Collect(() => Time);
-  const GPU = () => 'SDL driver';
+  let Driver: string | null = 'SDL driver';
+  const Map = Collect(() => Time, () => Driver);
   Map.present(0, false, 12, 12);
-  equal(Map.finish(GPU), null);
+  equal(Map.finish(), null);
   equal(Map.active(), true);
   Map.fallback('opt_out');
   Map.present(2, false, 1, 8);
+  Driver = null;
   Time = 5;
   Map.present(3, false, 4, 2);
   Time = 14;
@@ -18,7 +19,7 @@ test('a map session sends once and only after a map present', () => {
   Map.present(5, false, 30, 30);
   Time = 45;
   Map.present(6, false, 2, 4);
-  deepStrictEqual(Map.finish(GPU), {
+  deepStrictEqual(Map.finish(), {
     renderer: 'sdl', gpu: 'SDL driver', fallback: true, fallback_reason: 'opt_out',
     renders: 6, presents: 4, webgl_presents: 0,
     upload_median_ms: 2.5, upload_p95_ms: 4, submit_median_ms: 3, submit_p95_ms: 8,
@@ -26,7 +27,7 @@ test('a map session sends once and only after a map present', () => {
   });
   equal(Map.active(), false);
   Map.present(10, true, 0, 0);
-  equal(Map.finish(GPU), null);
+  equal(Map.finish(), null);
 });
 
 test('a fallback retains the driver and separates SDL from visible WebGL timings', () => {
@@ -38,7 +39,7 @@ test('a fallback retains the driver and separates SDL from visible WebGL timings
   Map.fallback('context_loss');
   Map.fallback('opt_out');
   Map.present(3, false, 1, 2);
-  deepStrictEqual(Map.finish(() => null), {
+  deepStrictEqual(Map.finish(), {
     renderer: 'sdl', gpu: 'WebGL driver', fallback: true, fallback_reason: 'context_loss',
     renders: 3, presents: 3, webgl_presents: 2,
     upload_median_ms: 1, upload_p95_ms: 1, submit_median_ms: 2, submit_p95_ms: 2,
@@ -51,7 +52,7 @@ test('only the most recent samples fill the timing window, not the counters', ()
   const Map = Collect(() => Time++);
   for(let I = 1; I <= 1025; I++)
     Map.present(I, true, I, 0);
-  const Props = Map.finish(() => null);
+  const Props = Map.finish();
   equal(Props?.renderer, 'webgl');
   equal(Props?.presents, 1025);
   equal(Props?.interval_samples, 1024);
@@ -64,7 +65,7 @@ test('a software-covered frame does not switch an active WebGL session to SDL', 
   const Map = Collect(() => 0);
   Map.present(1, true, 3, 4);
   Map.present(2, false, 1, 2);
-  const Props = Map.finish(() => null);
+  const Props = Map.finish();
   equal(Props?.renderer, 'webgl');
   equal(Props?.upload_median_ms, 3);
   equal(Props?.presents, 2);

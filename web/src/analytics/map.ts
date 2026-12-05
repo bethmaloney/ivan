@@ -32,7 +32,7 @@ function Timings() {
 
 export type MapTelemetry = ReturnType<typeof Collect>;
 
-export function Collect(Now: () => number) {
+export function Collect(Now: () => number, ReadSDLDriver: () => string | null = () => null) {
   const SDL = Timings();
   const WebGL = Timings();
   let Renders = 0;
@@ -62,6 +62,9 @@ export function Collect(Now: () => number) {
         return;
       }
       const Set = GL ? WebGL : SDL;
+      // Navigation can discard SDL's context before visibilitychange or pagehide.
+      if(!Presents && Driver === null)
+        Driver = ReadSDLDriver();
       const Time = Now();
       Set.upload.add(Upload);
       Set.submit.add(Submit);
@@ -77,7 +80,7 @@ export function Collect(Now: () => number) {
       }
     },
 
-    finish(ReadSDLDriver: () => string | null) {
+    finish() {
       if(Sent || !Renders)
         return null;
       Sent = true;
@@ -87,7 +90,7 @@ export function Collect(Now: () => number) {
       const Interval = Set.interval.stats();
       return {
         renderer: UsingWebGL ? 'webgl' : 'sdl',
-        gpu: Driver ?? ReadSDLDriver(),
+        gpu: Driver,
         fallback: Reason !== null,
         fallback_reason: Reason,
         renders: Renders,
@@ -115,9 +118,9 @@ function SDLDriver(): string | null {
 }
 
 export function Observe(Send: (Props: NonNullable<ReturnType<MapTelemetry['finish']>>) => void): MapTelemetry {
-  const Map = Collect(() => performance.now());
+  const Map = Collect(() => performance.now(), SDLDriver);
   const Finish = (): void => {
-    const Props = Map.finish(SDLDriver);
+    const Props = Map.finish();
     if(Props)
       Send(Props);
   };
