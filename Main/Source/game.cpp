@@ -4038,8 +4038,7 @@ int game::DirectionQuestion(cfestring& Topic, truth RequireAnswer, truth AcceptY
 
     if(Key == KEY_MOUSE_EVENT) {
       auto mc = globalwindowhandler::GetLastMouseEvent();
-      v2 MPos = mc.pos / graphics::GetScale();
-      auto TPos = game::ScreenCoordinatesToPos(MPos);
+      auto TPos = game::ScreenCoordinatesToPos(mc.pos);
       if(mc.btn == 1 && game::PosCurrentlyOnScreen(TPos)) {
         auto v = TPos - PLAYER->GetPos();
         int mul = std::max(abs(v.X), abs(v.Y));
@@ -4591,8 +4590,7 @@ v2 game::PositionQuestion(cfestring& Topic, v2 CursorPos, void (*Handler)(v2),
 
     if(Key == KEY_MOUSE_EVENT) {
       auto mc = globalwindowhandler::GetLastMouseEvent();
-      v2 MPos = mc.pos / graphics::GetScale();
-      auto TPos = game::ScreenCoordinatesToPos(MPos);
+      auto TPos = game::ScreenCoordinatesToPos(mc.pos);
       if(game::PosCurrentlyOnScreen(TPos))
       {
         if(mc.IsMotion && TPos.X >= 0 && TPos.Y >= 0 && TPos.X < GetCurrentArea()->GetXSize() && TPos.Y < GetCurrentArea()->GetYSize())
@@ -7500,4 +7498,3 @@ truth game::PosCurrentlyOnScreen(v2 Pos)
   && Pos.X < game::GetCamera().X + game::GetScreenXSize()
   && Pos.Y < game::GetCamera().Y + game::GetScreenYSize();
 }
-

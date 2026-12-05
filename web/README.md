@@ -416,7 +416,10 @@ from disagreeing with what the runtime was actually given.
 recording says how to get back there, because it carries the seed in its header:
 `./ivan --replay session.rec` replays the session on the native build, where gdb,
 valgrind and ASan all apply. Recording is on by default and changes nothing about
-how the game plays; `?record=off` opts out.
+how the game plays; `?record=off` opts out. Version 2 captures delivered motion,
+button releases and wheel steps in game pixels, in the same stream as keys.
+See [Record format](../PORTING.md#record-format) for replay limits and how to
+close a live or interrupted recording.
 
 ### What counts as a crash
 
@@ -600,8 +603,8 @@ goes down the same path and arrives as `what: reported by hand`.
 - **Nothing typed.** No autocapture, no session recording, no heatmaps, no
   surveys, no feature-flag or remote-config request. The heartbeat's key
   listener keeps one boolean. The `keys` on a crash is a count.
-- **No recording, no save, no name.** The crash report's recording is every key
-  the player pressed, the character's name among them, and it stays in the
+- **No recording, no save, no name.** The crash report's recording contains delivered
+  keys (including character names) and pointer events, and it stays in the
   stored report. An abort message can quote a save path, which *is* the name
   (`/ivan/Save/<name>.sav`), so anything under `/ivan/` is rewritten to
   `/ivan/<path>` in the message and the stack before it leaves. The game's own

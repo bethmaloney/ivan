@@ -119,7 +119,7 @@ int main(int argc, char** argv)
     std::cout << "--defgen Generate defines validator source file. " << std::endl;
     std::cout << "--defval Validate defines. " << std::endl;
     std::cout << "--version Show current game version. " << std::endl;
-    std::cout << "--record [file] Record every key the game reads to file. " << std::endl;
+    std::cout << "--record [file] Record consumed keys and pointer events to file. " << std::endl;
     std::cout << "--replay [file] Play back a recording instead of reading real input. " << std::endl;
     std::cout << "--trace [file] Write the game's JSONL trace to file: one record per game step, with the turn, the clock, the player, the creation counters and the draw counts. Nothing in it comes from the screen. " << std::endl;
     std::cout << "--frame-trace [file] Write the presentation's JSONL trace to file: one record per frame whose pixels differ from the frame before, with a hash of the double buffer. " << std::endl;

@@ -14,8 +14,8 @@
 # itself when the player configured it differently?" (docs/port-log.md §6.10a).
 # All three are needed.
 #
-# Like verify-corpora.sh this replays $HERE/*.rec only, so the recordings under
-# effects/ are not compared across targets -- §6.10b says what that costs.
+# Like verify-corpora.sh this covers the keyboard and pointer goldens, not
+# recordings under effects/ -- §6.10b says what that costs.
 #
 # Usage: compare-targets.sh
 # Env:   IVAN_BIN_A  first build   (default build/Main/ivan)
@@ -57,7 +57,7 @@ echo "A: $A"
 echo "B: $B"
 echo
 
-for rec in "$HERE"/*.rec; do
+for rec in "$HERE"/*.rec "$HERE"/pointer/*.rec; do
   name=$(basename "$rec" .rec)
   printf '%s:' "$name"
 

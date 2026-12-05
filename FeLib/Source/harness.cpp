@@ -18,6 +18,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,6 +30,7 @@
 #include "felibdef.h"
 #include "festring.h"
 #include "graphics.h"
+#include "whandler.h"
 
 #ifndef IVAN_VERSION
 #define IVAN_VERSION "unknown"
@@ -66,6 +68,7 @@ static std::ofstream StateTraceFile; /* the state digest */
 static std::ifstream ReplayFile;
 
 static cchar* ReplayFileName = 0;
+static int ReplayVersion = 0;
 static ulong ReplayLine = 0;
 static ulong ReplayCount = 0;
 static truth ReplayExhausted = false;
@@ -103,7 +106,7 @@ static cchar* ShotDirName = 0;
 static ulong ShotCount = 0;
 static std::ofstream TextLogFile;
 
-cint RecordVersion = 1;
+cint RecordVersion = 2;
 
 /* 2: the one trace became two, docs/port-log.md §6.10d. A reader that knows
    version 1 is reading a file that no longer exists rather than one it can
@@ -282,7 +285,6 @@ static void OpenReplay(cchar* Name)
 
   char Line[LineSize];
   truth Terminated = false;
-  int Version = 0;
   ulong Seed = 0;
 
   for(;;)
@@ -299,15 +301,15 @@ static void OpenReplay(cchar* Name)
     if(IsSkippable(Line))
       continue;
 
-    if(sscanf(Line, "ivan-record %d seed=%lu", &Version, &Seed) != 2)
+    if(sscanf(Line, "ivan-record %d seed=%lu", &ReplayVersion, &Seed) != 2)
       Fail(festring("replay file ") << Name << " line " << ReplayLine
            << ": expected an ivan-record header, got \"" << Line << '"');
 
     break;
   }
 
-  if(Version != RecordVersion)
-    Fail(festring("replay file ") << Name << " is format version " << Version
+  if(ReplayVersion != 1 && ReplayVersion != RecordVersion)
+    Fail(festring("replay file ") << Name << " is format version " << ReplayVersion
          << ", this build writes version " << RecordVersion);
 
   if(SeedFromArg)
@@ -332,6 +334,7 @@ static void OpenRecord(cchar* Name)
 
   RecordFile << "# IVAN differential harness recording\n"
              << "# K <seq> <frame> <rng> <key>\n"
+             << "# Key 544 appends <x> <y> <button> <wheel-y> <motion> in game pixels\n"
              << "# <frame> and <rng> are debug context only, replay never"
                 " waits for them\n"
              << "# <frame> is the same count as \"frame\" in a --trace file,"
@@ -723,28 +726,23 @@ void harness::Shutdown()
   ReplayExhausted = true;
 }
 
-void harness::RecordKey(int Key)
+void harness::RecordKey(int Key, const mouseclick* Mouse)
 {
   if(!Recording)
     return;
 
   ++KeySeq;
 
-  if(Key == KEY_MOUSE_EVENT && !MouseWarningGiven)
-  {
-    MouseWarningGiven = true;
-    RecordFile << "# warning: mouse events are recorded but the pointer"
-                  " position is not, so this recording will not replay"
-                  " faithfully\n";
-    std::cerr << "harness: recorded a mouse event, prefer keyboard only"
-                 " recordings for differential runs" << std::endl;
-  }
-
   char Name[64];
   DescribeKey(Key, Name, sizeof(Name));
 
-  RecordFile << "K " << KeySeq << ' ' << FrameIndex << ' ' << RandCount << ' '
-             << Key << "\t# " << Name << '\n';
+  RecordFile << "K " << KeySeq << ' ' << FrameIndex << ' ' << RandCount << ' ' << Key;
+
+  if(Mouse)
+    RecordFile << ' ' << Mouse->pos.X << ' ' << Mouse->pos.Y << ' ' << Mouse->btn
+               << ' ' << Mouse->wheelY << ' ' << int(Mouse->IsMotion);
+
+  RecordFile << "\t# " << Name << '\n';
   RecordFile.flush();
 }
 
@@ -775,7 +773,7 @@ static void ReadTrailer(cchar* Line)
  * same early key, emit matching short traces and pass.
  */
 
-truth harness::NextReplayKey(int& Key)
+truth harness::NextReplayKey(int& Key, mouseclick& Mouse)
 {
   if(!Replaying || ReplayExhausted)
     return false;
@@ -801,9 +799,9 @@ truth harness::NextReplayKey(int& Key)
     }
 
     ulong Seq, Frame, Rng;
-    int Value;
+    int Value, End;
 
-    if(sscanf(Line, "K %lu %lu %lu %d", &Seq, &Frame, &Rng, &Value) != 4)
+    if(sscanf(Line, "K %lu %lu %lu %d%n", &Seq, &Frame, &Rng, &Value, &End) != 4)
       Fail(festring(ReplayFileName) << " line " << ReplayLine
            << " is malformed: \"" << Line << '"');
 
@@ -814,6 +812,39 @@ truth harness::NextReplayKey(int& Key)
       Fail(festring(ReplayFileName) << " line " << ReplayLine
            << " is out of sequence, expected key " << ReplayCount + 1
            << " but found " << Seq);
+
+    if(ReplayVersion >= 2)
+    {
+      std::string Payload(Line + End);
+      std::istringstream Fields(Payload.substr(0, Payload.find('#')));
+
+      if(Value == KEY_MOUSE_EVENT)
+      {
+        int Motion;
+
+        if(!(Fields >> Mouse.pos.X >> Mouse.pos.Y >> Mouse.btn >> Mouse.wheelY >> Motion)
+           || Mouse.btn < -1 || Mouse.btn > 255 || (Motion != 0 && Motion != 1)
+           || (Mouse.btn > 0 && (Mouse.wheelY || Motion)) || (Motion && Mouse.wheelY))
+          Fail(festring(ReplayFileName) << " line " << ReplayLine
+               << " has an invalid pointer payload");
+
+        Mouse.IsMotion = Motion != 0;
+      }
+
+      if(!(Fields >> std::ws).eof())
+        Fail(festring(ReplayFileName) << " line " << ReplayLine << " has unexpected input fields");
+    }
+    else if(Value == KEY_MOUSE_EVENT)
+    {
+      Mouse = mouseclick();
+
+      if(!MouseWarningGiven)
+      {
+        MouseWarningGiven = true;
+        std::cerr << "harness: this version 1 recording contains mouse events, whose"
+                     " pointer positions were not recorded" << std::endl;
+      }
+    }
 
     Key = Value;
     ++ReplayCount;

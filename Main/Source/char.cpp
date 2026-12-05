@@ -3764,7 +3764,7 @@ void character::PerformPlayerCommand(int Key, bool& HasActed, bool& ValidKeyPres
     game::RegionSilhouetteEnable(false);
     auto mc = globalwindowhandler::GetLastMouseEvent();
     if(mc.btn > 0) {
-      v2 MPos = mc.pos / graphics::GetScale();
+      v2 MPos = mc.pos;
       auto w = humanoid::GetSilhouetteWhere();
       auto h = AsHumanoid();
       if(h) {

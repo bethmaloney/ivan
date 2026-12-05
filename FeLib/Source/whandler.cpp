@@ -162,11 +162,11 @@ bool globalwindowhandler::IsKeyPressed(int iSDLScanCode)
    exactly where a replay begins and where exhaustion is likeliest.
    exit(0) from inside GetKey already happens on SDL_QUIT below. */
 
-static int ReplayKey()
+static int ReplayKey(mouseclick& Mouse)
 {
   int Key = 0;
 
-  if(!harness::NextReplayKey(Key))
+  if(!harness::NextReplayKey(Key, Mouse))
   {
     harness::Shutdown();
     exit(0);
@@ -174,7 +174,7 @@ static int ReplayKey()
 
   /* So that --record --replay round trips. */
 
-  harness::RecordKey(Key);
+  harness::RecordKey(Key, Key == KEY_MOUSE_EVENT ? &Mouse : nullptr);
   return Key;
 }
 
@@ -429,28 +429,7 @@ int globalwindowhandler::GetKey(truth EmptyBuffer)
      trace of two replays of the same recording can be compared. */
 
   if(harness::IsReplaying())
-  {
-    int Key = ReplayKey();
-
-    if(Key == KEY_MOUSE_EVENT)
-    {
-      /* The pointer position is not part of a recording, so hand the consumer
-         a fixed value instead of whatever was left over. */
-
-      LastMouseEvent = mouseclick();
-
-      static truth WarningGiven = false;
-
-      if(!WarningGiven)
-      {
-        WarningGiven = true;
-        fprintf(stderr, "harness: this recording contains mouse events, whose"
-                        " pointer positions were not recorded\n");
-      }
-    }
-
-    return Key;
-  }
+    return ReplayKey(LastMouseEvent);
 
   if(EmptyBuffer)
   {
@@ -488,7 +467,8 @@ int globalwindowhandler::GetKey(truth EmptyBuffer)
     {
       LastMouseEvent = MouseBuffer.front();
       MouseBuffer.pop();
-      harness::RecordKey(KEY_MOUSE_EVENT);
+      LastMouseEvent.pos /= graphics::GetScale();
+      harness::RecordKey(KEY_MOUSE_EVENT, &LastMouseEvent);
       return KEY_MOUSE_EVENT;
     }
     else
@@ -714,14 +694,13 @@ v2 globalwindowhandler::GetMouseLocation()
   return v2MousePos;
 }
 
-bool globalwindowhandler::IsMouseAtRect(v2 v2TopLeft, v2 v2BorderOrBottomRigh, bool b2ndParmIsBorder, v2 v2MousePosOverride)
+bool globalwindowhandler::IsMouseAtRect(v2 v2TopLeft, v2 v2BorderOrBottomRigh, bool b2ndParmIsBorder)
 {
-  v2 v2MP = v2MousePosOverride;
-  if(v2MousePosOverride.Is0()){
-    UpdateMouse();
-    v2MP=v2MousePos;
-  }
+  return IsMouseAtRect(v2TopLeft, v2BorderOrBottomRigh, b2ndParmIsBorder, GetMouseLocation());
+}
 
+bool globalwindowhandler::IsMouseAtRect(v2 v2TopLeft, v2 v2BorderOrBottomRigh, bool b2ndParmIsBorder, v2 v2MP)
+{
   v2 v2BottomRight = v2BorderOrBottomRigh;
   if(b2ndParmIsBorder)
     v2BottomRight += v2TopLeft;

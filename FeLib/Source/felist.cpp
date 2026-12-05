@@ -558,8 +558,7 @@ uint felist::DrawFiltered(bool& bJustExitTheList)
         mouseclick mc = globalwindowhandler::GetLastMouseEvent();
         if(mc.IsMotion)
         {
-          v2 v2MousePos = mc.pos / graphics::GetScale();
-          uint iSel = GetMouseSelectedEntry(v2MousePos);
+          uint iSel = GetMouseSelectedEntry(mc.pos);
           if(iSel!=-1 && Selected!=iSel)
           {
             Selected = iSel;
@@ -574,8 +573,7 @@ uint felist::DrawFiltered(bool& bJustExitTheList)
         }
         else if(mc.btn == 1)
         {
-          v2 v2MousePos = mc.pos / graphics::GetScale();
-          uint iSel = GetMouseSelectedEntry(v2MousePos);
+          uint iSel = GetMouseSelectedEntry(mc.pos);
           if(iSel != -1)
           {
             Selected = iSel;
