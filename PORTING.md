@@ -422,6 +422,10 @@ longer corpora were generated.
                       nothing the game keeps. Fixed by default, because frame
                       hashes and screenshots have to reproduce; "random" is the
                       arm that asserts nothing leaks from it into grng.
+--visual-checkpoints [dir]
+                      In an existing directory, write visual.jsonl and named
+                      PNGs of the first dungeon map and composition, plus a
+                      map readback when rain is first drawn, if reached (§10.12).
 --shot     [file.png] Write the screen when the run ends, plus a file.txt
                       sidecar holding every string on that screen.
 --shot-dir [dir]      Write every frame that differs from the one before it to

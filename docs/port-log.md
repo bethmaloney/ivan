@@ -4141,3 +4141,57 @@ The browser map comparison still sweeps the entire replay. Its three-frame contr
 from render 3,814 (the corrected replay ends at 3,787) to 3,776–3,778 on a new crop.
 The exact, unlit and discard-map runs still exercise priority writes, lighting differences
 and retained nonzero pixels, respectively.
+
+### 10.12 Display and seed liveness no longer depend on the frame hash
+
+`compare-configs.sh` and `fuzz-visual.sh` still run their old `frames.jsonl` comparisons.
+They also run with `--visual-checkpoints .`, which writes `visual.jsonl` and a few named PNGs
+in each replay directory:
+
+- `dungeon-map` is the clipped first dungeon map, read back after the existing draw-list flush
+  and before panel or cursor drawing. It does not insert a flush. `dungeon` is the corresponding
+  **composed** buffer after stretch and overlays. The trace records the real buffer viewport,
+  visible tile grid, clipped map rect and the full-dungeon stretch that actually ran (or identity
+  when it did not). The config sweep checks the resolved window and scale in every arm and requires
+  the composed image to differ from the reference in every non-reference arm.
+- The seed sweep reads the installed seed from `visualrand` and the cumulative count of its actual
+  draws, not the requested argument copied into the old frame header. Every seed is checked against
+  seed 1001 at `dungeon`, where the fractal backdrop reaches the composition. The `dungeon-map`
+  crop at entry does not include that backdrop. `effects/beams.rec` must also differ at `rain-map`,
+  the first completed dungeon map render that drew rain. That checkpoint has to reach a later
+  visual RNG position, at the same replay input and map geometry across the seed arms.
+
+These are headless reference-renderer captures, not screenshots of the browser's visible canvas.
+They establish that the independent input reached rendered output, not that the output matches
+a reference renderer. A byte comparison of the PNGs compares the RGB payload for equal extents:
+the harness writer stores unfiltered RGB with no ancillary metadata.
+
+Measured before the pool fix in §10.11, on `effects/beams.rec` at seeds 1001 and 1002: the first dungeon map at input 7 was
+pixel-identical, but its composed capture differed at 106,040 pixels. The rain crop at input 81
+differed at 730 pixels; the visual draw count advanced from 1,050,665 at dungeon entry to
+1,066,194 and 1,066,465 respectively. On default `noncombat`, zoom 1 and zoom 6 both resolved to
+800×600, with 42×26 and 7×4 visible tiles respectively, and identity and 6× present transforms.
+
+Four temporary faults were built separately and discarded:
+
+| Plant | Legacy check | Checkpoint or separate oracle |
+|---|---|---|
+| Load `ivan.cfg` instead of `ivan.conf` | The config sweep rejected identical frame files at zoom 2 and at 1024×600. | The resolved scale stayed 1, the resolved viewport stayed 800×600, and both composed captures matched the reference. |
+| Pass `0x1AA2` to `visualrand::SetSeed` regardless of the parsed value | The seed sweep's legacy check **passed**: the files differed only in their header. | The effective seed was 6818 for both arms, and neither the composed dungeon nor the rain map changed. |
+| Emit an extra magenta 4×4 `fill` from `level::Draw` | Clean vs planted `compare-targets.sh` rejected the frame trace. | The draw trace also failed, identifying the extra command at render 4 on `noncombat`; the same-input `dungeon-map.png` comparison failed. |
+| XOR one map pixel after the draw-list interpreter flushed, without touching any command | Clean vs planted `compare-targets.sh` rejected the frame trace on all five corpora. | The draw trace still matched; the same-input `dungeon-map.png` comparison failed. |
+
+The command and renderer plants still passed the display and seed **liveness** checks when both
+arms used the same planted build. A picture can vary with the options and still be wrong. The
+clean runs also confirmed that enabling checkpoint capture leaves all legacy artifacts unchanged
+on `noncombat` and `effects/beams`, and native and Node/WASM match at their named checkpoints.
+
+The per-arm frame **inequality** in `compare-configs.sh` can be removed once this resolved-layout
+and composed-output check is in place. The frame-file **distinctness** in `fuzz-visual.sh` can be
+removed once the installed-seed/progress and named-image checks are in place; even differing
+frame files could have had identical frame records because the header includes the requested seed.
+Neither removal means deleting `frames.jsonl` from `verify-corpora.sh` or `compare-targets.sh`.
+Keep framebuffer parity while native and Node/WASM both draw the software reference. Any later
+retirement of that equality check needs separate command and render equality checks, including map
+readback and actual layered presentation in the browser, as described in
+[the WebGL switch plan](webgl-map-switch.md#keep-the-oracles-separate).

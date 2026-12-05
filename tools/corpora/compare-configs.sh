@@ -20,7 +20,7 @@
 # Env:   IVAN_BIN  build to test (default build/Main/ivan)
 #        WORK      scratch directory (default build/corpus-configs)
 #
-# Exit: 0 if game and state traces match and frame traces differ across arms, 1 otherwise.
+# Exit: 0 if gameplay agrees and display liveness holds in every arm, 1 otherwise.
 #
 # docs/port-log.md §6.10a is the write-up: exactly what a pass establishes, and what it cannot see.
 #
@@ -150,7 +150,8 @@ for rec in "$HERE"/*.rec "$HERE"/effects/*.rec; do
 
   pids=
   for arm in $ARMS; do
-    IVAN_CONF=$(arm_conf "$arm") IVAN_BIN=$IVAN_BIN IVAN_ARGS="${IVAN_ARGS:-} --trace-simulation" \
+    IVAN_CONF=$(arm_conf "$arm") IVAN_BIN=$IVAN_BIN \
+      IVAN_ARGS="${IVAN_ARGS:-} --trace-simulation --visual-checkpoints ." \
       "$HERE/run-corpus.sh" "$rec" "$WORK/$name/$arm" &
     pids="$pids $!"
   done
@@ -187,22 +188,23 @@ for rec in "$HERE"/*.rec "$HERE"/effects/*.rec; do
       fi
     done
 
-    # The arms have to be genuinely different runs, or every comparison above is vacuous. A planted
-    # config that the game never read -- ivan.cfg instead of ivan.conf is the way to get that, since
-    # only WIN32 takes the .cfg branch (iconf.cpp:1315) -- produces two byte-identical traces and a
-    # pass that means nothing. It is the *frame* trace that must differ: the zoom and the window are
-    # meant to change what is drawn, and the game trace is the thing being asserted equal, so
-    # checking that one for liveness would demand the failure it is testing for.
+    # Retain the old liveness check while validating the checkpoints (§10.12).
     if cmp -s "$WORK/$name/$REFERENCE/frames.jsonl" "$WORK/$name/$arm/frames.jsonl"; then
       [ "$bad" -eq 0 ] && printf '\n'
       bad=1; FAILED=1
-      printf '  FAIL %s produced a trace identical to %s: the config was not read\n' \
+      printf '  FAIL %s: frames.jsonl identical to %s\n' \
              "$arm" "$REFERENCE"
     fi
   done
 
+  if ! result=$(python3 "$HERE/check-visual.py" configs "$WORK/$name" $ARMS); then
+    [ "$bad" -eq 0 ] && printf '\n'
+    bad=1; FAILED=1
+    printf '%s\n' "$result"
+  fi
+
   if [ "$bad" -eq 0 ]; then
-    printf ' game and state traces match in every arm (final grng %s)\n' "$expected"
+    printf ' game and state traces match in every arm (final grng %s); dungeon composition differs\n' "$expected"
   fi
 done
 

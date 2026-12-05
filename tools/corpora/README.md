@@ -56,6 +56,13 @@ digest (§7.5a): one record per player turn from the same loop as the game trace
 the player's stats in the clear and a hash per region of the level, so it moves
 on a divergence that nothing draws.
 
+The display and visual-seed sweeps also write `visual.jsonl` and named PNGs.
+`compare-configs.sh` checks the resolved first-dungeon layout and the composed
+picture; `fuzz-visual.sh` checks the generator's effective seed, draw count
+and the dungeon composition, plus a map-only readback for the rain in
+`effects/beams.rec`. Those are liveness checks, not renderer equality checks.
+The existing frame comparisons are still run (docs/port-log.md §10.12).
+
 About twenty seconds for all three at the default eight runs — 18.6s wall, 86s
 user, on 22 idle cores. *Those figures predate docs/port-log.md §7.12's
 re-recording, which shortened `autoplay-2000` from 49,151 game steps to 36,710;

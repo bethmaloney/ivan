@@ -248,6 +248,7 @@ void drawlist::Open(bitmap* Bitmap)
 void drawlist::Close()
 {
   Flush();
+  harness::FinishMapCheckpoint();
 
 #ifdef IVAN_WASM_BROWSER
   if(mapcompare::Active)

@@ -28,6 +28,7 @@
 #include "bitmap.h"
 #include "drawlist.h"
 #include "felibdef.h"
+#include "femath.h"
 #include "festring.h"
 #include "graphics.h"
 #include "mapcompare.h"
@@ -67,6 +68,7 @@ static std::ofstream DrawTraceFile;  /* the draw-list trace */
 static std::ofstream DrawListFile;   /* --draw-list, the commands themselves */
 static std::ofstream StateTraceFile; /* the state digest */
 static std::ofstream MessageTraceFile;
+static std::ofstream VisualTraceFile;
 
 truth harness::IsTracingMessages()
 {
@@ -117,8 +119,21 @@ static truth MouseWarningGiven = false;
 
 static cchar* ShotName = 0;
 static cchar* ShotDirName = 0;
+static cchar* VisualCheckpointDir = 0;
 static ulong ShotCount = 0;
 static std::ofstream TextLogFile;
+
+enum class visualcheckpoint { Dungeon, DungeonMap, RainMap };
+static cchar* const CheckpointNames[] = { "dungeon", "dungeon-map", "rain-map" };
+static truth CheckpointTaken[sizeof(CheckpointNames) / sizeof(*CheckpointNames)] = {};
+
+static std::string CheckpointPath(cchar* Name)
+{
+  if(!strcmp(VisualCheckpointDir, "."))
+    return Name;
+
+  return std::string(VisualCheckpointDir) + "/" + Name;
+}
 
 cint RecordVersion = 2;
 
@@ -502,6 +517,8 @@ void harness::ParseArgs(int argc, char** argv)
       ShotName = NextArg(argc, argv, c);
     else if(Arg == "--shot-dir")
       ShotDirName = NextArg(argc, argv, c);
+    else if(Arg == "--visual-checkpoints")
+      VisualCheckpointDir = NextArg(argc, argv, c);
     else if(Arg == "--text")
       TextName = NextArg(argc, argv, c);
     else if(Arg == "--headless")
@@ -547,7 +564,8 @@ void harness::ParseArgs(int argc, char** argv)
   }
 
   if(!RecordName && !ReplayName && !TraceName && !FrameTraceName && !StateTraceName
-     && !DrawTraceName && !DrawListName && !MessageTraceName && !SeedOverrideSet && !ShotName && !ShotDirName && !TextName)
+     && !DrawTraceName && !DrawListName && !MessageTraceName && !SeedOverrideSet
+     && !ShotName && !ShotDirName && !TextName && !VisualCheckpointDir)
     return;
 
   /* Before anything is opened: the first open would already have truncated the
@@ -609,6 +627,27 @@ void harness::ParseArgs(int argc, char** argv)
     RejectSameFile("--shot sidecar", Sidecar.c_str(), "--draw-trace", DrawTraceName);
     RejectSameFile("--shot sidecar", Sidecar.c_str(), "--message-trace", MessageTraceName);
     RejectSameFile("--shot sidecar", Sidecar.c_str(), "--draw-list", DrawListName);
+  }
+
+  if(VisualCheckpointDir)
+  {
+    std::vector<std::string> Paths{ CheckpointPath("visual.jsonl") };
+    for(auto Name : CheckpointNames)
+      Paths.push_back(CheckpointPath(Name) + ".png");
+
+    for(const auto& Path : Paths)
+    {
+      for(const auto& Option : Other)
+        RejectSameFile("--visual-checkpoints", Path.c_str(), Option[0], Option[1]);
+
+      RejectSameFile("--visual-checkpoints", Path.c_str(), "--draw-trace", DrawTraceName);
+      RejectSameFile("--visual-checkpoints", Path.c_str(), "--message-trace", MessageTraceName);
+      RejectSameFile("--visual-checkpoints", Path.c_str(), "--shot", ShotName);
+    }
+
+    VisualTraceFile.open(Paths.front());
+    if(!VisualTraceFile)
+      Fail(festring("cannot open visual checkpoint trace ") << Paths.front().c_str());
   }
 
   atexit(Shutdown);
@@ -1018,7 +1057,7 @@ static void Expand565(packcol16 Pixel, uchar* RGB)
   RGB[2] = uchar((B << 3) | (B >> 2));
 }
 
-static truth WritePNG(cchar* FileName, bitmap* Buffer)
+static truth WritePNG(cchar* FileName, bitmap* Buffer, cv2& Origin, cv2& Size)
 {
   std::ofstream Out(FileName, std::ios::binary | std::ios::trunc);
 
@@ -1029,7 +1068,6 @@ static truth WritePNG(cchar* FileName, bitmap* Buffer)
     return false;
   }
 
-  cv2 Size = Buffer->GetSize();
   packcol16** Image = Buffer->GetImage();
 
   static const uchar Signature[8] =
@@ -1055,7 +1093,7 @@ static truth WritePNG(cchar* FileName, bitmap* Buffer)
   for(int y = 0; y < Size.Y; ++y)
   {
     Raw.push_back(0);
-    cpackcol16* Row = Image[y];
+    cpackcol16* Row = Image[y + Origin.Y] + Origin.X;
 
     for(int x = 0; x < Size.X; ++x)
     {
@@ -1297,8 +1335,144 @@ void harness::WriteShot(cchar* FileName, cchar* Reason)
     return;
   }
 
-  if(WritePNG(FileName, Buffer))
+  if(WritePNG(FileName, Buffer, v2(), Buffer->GetSize()))
     WriteTextLayer(FileName, Reason, Buffer);
+}
+
+namespace
+{
+  struct mapcheckpoint
+  {
+    v2 Tiles, Origin, Extent;
+    v2 Src, Dest, StretchExtent;
+    int Scale;
+    truth Xbrz;
+  };
+
+  mapcheckpoint Dungeon;
+  v2 MapTiles, MapOrigin, MapExtent;
+  truth PendingMap = false;
+  truth PendingDungeon = false;
+  truth PendingRain = false;
+
+  truth WantsCheckpoint(visualcheckpoint Checkpoint)
+  {
+    return VisualCheckpointDir && !CheckpointTaken[static_cast<int>(Checkpoint)];
+  }
+
+  void WriteVector(std::ostream& Out, cv2& Value)
+  {
+    Out << '[' << Value.X << ',' << Value.Y << ']';
+  }
+
+  void CaptureCheckpoint(visualcheckpoint Checkpoint, bitmap* Buffer, cv2& Origin, cv2& Extent)
+  {
+    cv2 Viewport = Buffer->GetSize();
+    if(Origin.X < 0 || Origin.Y < 0 || Extent.X <= 0 || Extent.Y <= 0
+       || Origin.X + Extent.X > Viewport.X || Origin.Y + Extent.Y > Viewport.Y)
+      Fail(CONST_S("invalid visual checkpoint crop"));
+
+    const int Index = static_cast<int>(Checkpoint);
+    cchar* Name = CheckpointNames[Index];
+    const std::string Path = CheckpointPath(Name) + ".png";
+    if(!WritePNG(Path.c_str(), Buffer, Origin, Extent))
+      Fail(festring("cannot write visual checkpoint ") << Path.c_str());
+
+    auto& Out = VisualTraceFile;
+    Out << "{\"checkpoint\":\"" << Name << "\",\"keys\":" << (harness::Replaying ? ReplayCount : KeySeq)
+        << ",\"seed\":" << visualrand::GetBaseSeed()
+        << ",\"vrng\":" << harness::VisualRandCount << ",\"viewport\":";
+    WriteVector(Out, Viewport);
+    Out << ",\"origin\":";
+    WriteVector(Out, Origin);
+    Out << ",\"extent\":";
+    WriteVector(Out, Extent);
+
+    if(Checkpoint == visualcheckpoint::Dungeon)
+    {
+      Out << ",\"tiles\":";
+      WriteVector(Out, Dungeon.Tiles);
+      Out << ",\"mapOrigin\":";
+      WriteVector(Out, Dungeon.Origin);
+      Out << ",\"mapExtent\":";
+      WriteVector(Out, Dungeon.Extent);
+      Out << ",\"transform\":{\"src\":";
+      WriteVector(Out, Dungeon.Src);
+      Out << ",\"dest\":";
+      WriteVector(Out, Dungeon.Dest);
+      Out << ",\"extent\":";
+      WriteVector(Out, Dungeon.StretchExtent);
+      Out << ",\"scale\":" << Dungeon.Scale << ",\"xbrz\":" << int(Dungeon.Xbrz) << '}';
+    }
+
+    Out << "}\n" << std::flush;
+    CheckpointTaken[Index] = true;
+  }
+}
+
+truth harness::WantsMapCheckpoint()
+{
+  return PendingRain || WantsCheckpoint(visualcheckpoint::DungeonMap);
+}
+
+void harness::ObserveMap(cv2& Tiles, cv2& Origin, cv2& Extent)
+{
+  MapTiles = Tiles;
+  MapOrigin = Origin;
+  MapExtent = Extent;
+  PendingMap = true;
+  // Read back only after the existing flush, without adding a draw-list cut.
+  if(!drawlist::Active())
+    FinishMapCheckpoint();
+}
+
+void harness::FinishMapCheckpoint()
+{
+  if(!PendingMap)
+    return;
+
+  PendingMap = false;
+  if(WantsCheckpoint(visualcheckpoint::DungeonMap))
+  {
+    CaptureCheckpoint(visualcheckpoint::DungeonMap, DOUBLE_BUFFER, MapOrigin, MapExtent);
+    Dungeon = { MapTiles, MapOrigin, MapExtent, MapOrigin, MapOrigin, MapExtent, 1, false };
+    PendingDungeon = true;
+  }
+
+  if(PendingRain)
+  {
+    CaptureCheckpoint(visualcheckpoint::RainMap, DOUBLE_BUFFER, MapOrigin, MapExtent);
+    PendingRain = false;
+  }
+}
+
+void harness::MarkRainDraw(const bitmap* Buffer)
+{
+  if(WantsCheckpoint(visualcheckpoint::RainMap) && Buffer == DOUBLE_BUFFER)
+    PendingRain = true;
+}
+
+truth harness::WantsMapStretch()
+{
+  return PendingDungeon;
+}
+
+void harness::ObserveMapStretch(cv2& Src, cv2& Dest, cv2& Extent, int Scale, truth Xbrz)
+{
+  Dungeon.Src = Src;
+  Dungeon.Dest = Dest;
+  Dungeon.StretchExtent = Extent;
+  Dungeon.Scale = Scale;
+  Dungeon.Xbrz = Xbrz;
+}
+
+void harness::ObserveComposition(bitmap* Buffer)
+{
+  if(PendingDungeon)
+  {
+    CaptureCheckpoint(visualcheckpoint::Dungeon, Buffer, v2(), Buffer->GetSize());
+    PendingDungeon = false;
+  }
 }
 
 /*

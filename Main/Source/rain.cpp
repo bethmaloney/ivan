@@ -72,6 +72,7 @@ void rain::Draw(blitdata& BlitData) const
   }
 
   col16 Color = Liquid->GetRainColor();
+  harness::MarkRainDraw(BlitData.Bitmap);
 
   for(c = 0; c < Drops; ++c)
     if(Drop[c].MaxAge)

@@ -131,6 +131,7 @@ int main(int argc, char** argv)
     std::cout << "--visual-seed [number|random] Seed the presentation generator, which decides no game state. Fixed by default so frames reproduce; 'random' is the arm that checks nothing leaks from it. " << std::endl;
     std::cout << "--shot [file.png] Write the screen to a PNG when the run ends, plus a .txt sidecar holding every string on it. " << std::endl;
     std::cout << "--shot-dir [dir] Write every frame that differs from the one before it to dir/frame-NNNNNN.png. Uncompressed, about 1.4MB each and several hundred frames per session. " << std::endl;
+    std::cout << "--visual-checkpoints [dir] Capture named map and composed images and visual.jsonl in an existing directory. " << std::endl;
     std::cout << "--text [file] Log every string the game draws, in draw order, one line per string. " << std::endl;
     std::cout << "--headless Run with no window and no audio device. The game still renders into the double buffer, so --trace and --shot work. " << std::endl;
     std::cout << std::endl;
