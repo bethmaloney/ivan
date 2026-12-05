@@ -3,6 +3,8 @@ import { Presenter } from './present.ts';
 import { Inside, Renderer, Require } from './renderer.ts';
 import type { Rect, Timings } from './renderer.ts';
 import { Available, Select, Selected } from './setting.ts';
+import { Show } from './status.ts';
+import type { Status } from './status.ts';
 
 export { Renderer, UnsupportedDraw } from './renderer.ts';
 
@@ -29,14 +31,38 @@ export function Install(Activate: boolean) {
   const Frames: { visible: boolean; sdlUpload: number; sdlSubmit: number; glUpload: number;
                   glSubmit: number; presentCpu: number; interval: number }[] = [];
   let Last = 0;
+  let Reported: Status | undefined;
+
+  function CurrentStatus(): Status {
+    if(Failure)
+      return 'failed';
+    if(!Allowed)
+      return 'unavailable';
+    if(!Enabled)
+      return 'off';
+    if(Canvas && !Canvas.hidden)
+      return 'active';
+    return Ready ? 'software' : 'idle';
+  }
+
+  function Reason(State: Status): string | null {
+    if(State === 'idle')
+      return 'Waiting for the first map frame; menus use SDL';
+    if(State === 'software')
+      return 'The current frame uses the software renderer';
+    return Failure;
+  }
 
   function Update(): void {
-    if(!Button)
+    const Next = CurrentStatus();
+    if(Reported === Next)
       return;
-    Button.disabled = !Allowed;
-    Button.setAttribute('aria-pressed', String(Enabled && Allowed));
-    Button.title = Failure ? `Using SDL: ${Failure}` :
-      'Use the experimental WebGL map';
+    Reported = Next;
+    if(Button) {
+      Button.disabled = !Allowed;
+      Button.setAttribute('aria-pressed', String(Enabled && Allowed));
+    }
+    Show(Next, Reason(Next));
   }
 
   function Release(): void {
@@ -174,6 +200,7 @@ export function Install(Activate: boolean) {
             Visible = true;
           }
           Canvas.hidden = !Visible;
+          Update();
         } catch(Error_) {
           Fail(Error_);
         }
@@ -190,7 +217,9 @@ export function Install(Activate: boolean) {
     },
 
     stats() {
-      return { enabled: Enabled && Allowed, visible: !!Canvas && !Canvas.hidden, failure: Failure,
+      const State = CurrentStatus();
+      return { enabled: Enabled && Allowed, status: State, reason: Reason(State),
+               visible: State === 'active', failure: Failure,
                driver: GPU?.driver ?? null, renders: Renders, presents: Presents, crop: Crop, frames: Frames.slice() };
     }
   };

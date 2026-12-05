@@ -727,8 +727,9 @@ stop saving.
 SDL is the default. Use **WebGL** above the game to opt in or switch back
 without reloading. The button remembers the choice in this browser. Add
 `?webgl=on` or `?webgl=off` to override it for one page load. Start or continue
-a game to see the map; the main menu is still entirely SDL. If WebGL fails,
-play continues on SDL. Toggle off and on to retry. Stretched SDL frames
+a game to see the map; the main menu is still entirely SDL. The status above
+the game says when WebGL is waiting for a map, active, or using SDL. If WebGL
+fails, play continues on SDL. Toggle off and on to retry. Stretched SDL frames
 (including xBRZ) stay entirely on SDL.
 
 The offscreen `?mapcompare=...` oracle and visible WebGL are mutually exclusive.
