@@ -1,6 +1,6 @@
 # tools/corpora — the committed differential corpora
 
-Three keyboard recordings and a browser pointer recording, their golden traces
+Four keyboard recordings and a browser pointer recording, their golden traces
 and golden text logs, and the scripts that replay and check them. This is the
 oracle PORTING.md is built around: committed artifacts, not instructions to
 regenerate them. The recording under `effects/` has no golden on purpose.
@@ -19,6 +19,13 @@ Four scripts, four questions: *did this build change?*, *do these two builds
 agree?*, *does one build agree with itself when the player configured it
 differently?*, *does anything the game draws decide anything the game keeps?*
 Only the first is in CI.
+
+`combat-animation.rec` is a 50-key seed 999 run written by `tools/play/play.py`.
+It wishes for an iron battle axe in wizard mode, strikes a summoned zombie
+from the south, then unequips and throws the axe west. Its sibling `.conf`
+enables `HitIndicator` and `RotateTimesPerSquare`; without it the recordings do
+not exercise those effects. `run-corpus.sh` reads the sibling config before
+applying any `IVAN_CONF` overrides. See docs/port-log.md §10.9.
 
 `pointer/map-and-menu.rec` was captured by the keyed-safe Playwright test
 in `web/e2e/pointer.spec.ts`. At seed 999, a map click moves the player from
@@ -58,7 +65,7 @@ the draws the brackets used to make and throw away.
 
 ## The corpora
 
-All three are seed 999 and all start with `enter*4`, which is exactly character
+The original three are seed 999 and start with `enter*4`, which is exactly character
 creation — pick the default character, accept the pre-filled name, dismiss the
 two intro screens. Each is a prefix of the next.
 

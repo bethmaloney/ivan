@@ -2006,11 +2006,6 @@ void game::DrawMapOverlay(bitmap* buffer)
 
         static lsquare* lsqr;lsqr=CurrentLevel->GetLSquare(v2SqrPos);
 
-//          static float fStepDelay=3.0;
-//          static int iAdd;iAdd = ((int)(clock()/(CLOCKS_PER_SEC*fStepDelay))) % ((iLumTot-1)*2); //moving waves
-//          static int iLumIndex;iLumIndex = abs( ((iX+iY+iAdd)%((iLumTot-1)*2)) - (iLumTot-1)); //like a wave from 0 to iLumTot to 0 to iLumTot
-//          B.Luminance=lum[iLumIndex]; DBG2(iLumIndex,B.Luminance);
-
 //          static int iR=0xFF, iG=0xFF*0.80, iB=0xFF*0.60; //old paper like
 //          static float fFrom=0.95;
 //          static float fStep=0.10;
@@ -2351,6 +2346,7 @@ void DrawMapOverlayFancy(bitmap* buffer)
       */
 
       v2 PlayerScrPos(0,0);
+      const int iAdd = (globalwindowhandler::GetAnimationTime() / 3000) % ((iLumTot-1)*2);
       for(int iY=0;iY<v2MapVisibleSize.Y;iY++){
         B.Dest.Y = v2TopLeft.Y +iY*TILE_SIZE;
 
@@ -2361,8 +2357,6 @@ void DrawMapOverlayFancy(bitmap* buffer)
 
           static lsquare* lsqr;lsqr=game::GetCurrentLevel()->GetLSquare(v2SqrPos);
 
-          static float fStepDelay=3.0;
-          static int iAdd;iAdd = ((int)(clock()/(CLOCKS_PER_SEC*fStepDelay))) % ((iLumTot-1)*2); //moving waves
           static int iLumIndex;iLumIndex = abs( ((iX+iY+iAdd)%((iLumTot-1)*2)) - (iLumTot-1)); //like a wave from 0 to iLumTot to 0 to iLumTot
           B.Luminance=lum[iLumIndex]; DBG2(iLumIndex,B.Luminance);
 //          bldTmp.Luminance=lum[iLumIndex]; DBG2(iLumIndex,B.Luminance);
@@ -2386,7 +2380,7 @@ void DrawMapOverlayFancy(bitmap* buffer)
           if(PLAYER->GetPos() == v2SqrPos){
             static float fP = 0.75;
             static col24 colP = MakeRGB24(0xff*fP,0xff*fP,0xff*fP);
-            B.Luminance = clock()%2==0 ? colP : NORMAL_LUMINANCE; //to call attention like a highlight TODO not working...
+            B.Luminance = VRAND()%2==0 ? colP : NORMAL_LUMINANCE; //to call attention like a highlight TODO not working...
             PLAYER->Draw(B);
 //            static int iHL=0;iHL++;
 //            B.Bitmap->DrawRectangle(B.Dest-v2(1,1), B.Border+v2(2,2), iHL%2==0 ? RED : YELLOW, false);
@@ -2412,6 +2406,7 @@ void DrawMapOverlayFancy(bitmap* buffer)
  * TODO split this method in many, merely to easy it's understanding by sub-contexts..
  */
 void game::UpdateAltSilhouette(bool AnimationDraw){
+  const auto Now = globalwindowhandler::GetAnimationTime();
   static const int iStep=2;
   static const int iYDiff=TILE_SIZE/3; //has more +- 33% height, after stretching by x3 will be like 3x4 squares of 16x16 dots each
   static const int iY4 = TILE_SIZE + iYDiff + 1; //+1 as the top line is to be kept empty
@@ -2567,9 +2562,9 @@ void game::UpdateAltSilhouette(bool AnimationDraw){
     const static int totColorVariations=iMaxColorVariations/4; //4 is max lawful or chaotic steps
     static int iColorVariationIndex=0;
     static int iColorVariationDir=1;
-    static int iColorVariationDelay=CLOCKS_PER_SEC/totColorVariations;
-    static int iColorVariationChangeAt=clock()+iColorVariationDelay;
-    if(clock()>=iColorVariationChangeAt){
+    static const int iColorVariationDelay=1000/totColorVariations;
+    static const Uint64 iColorVariationChangeAt=Now+iColorVariationDelay;
+    if(Now>=iColorVariationChangeAt){
       iColorVariationIndex+=iColorVariationDir;
 
       if(iColorVariationIndex<0){
@@ -2628,7 +2623,7 @@ void game::UpdateAltSilhouette(bool AnimationDraw){
   static int iLastSleepSide=0;
 //  if(bSleeping && !bFluctuating){
   if(bSleeping){ //TODO ? currently there is no space for breath animation if rotated +-90 degrees, some lines could be lost may be?
-    if(iLastSleepSide==0)iLastSleepSide=clock()%2==0?1:-1;
+    if(iLastSleepSide==0)iLastSleepSide=VRAND()%2==0?1:-1;
     bitmap::ConfigureBlitdataRotation(bldRotated,1);
 //    bldPlayerCopyTMP.CustomData |= SQUARE_INDEX_MASK;
     bRotate=true;
@@ -2716,12 +2711,12 @@ void game::UpdateAltSilhouette(bool AnimationDraw){
       if(Player->GetBurdenState()!=OVER_LOADED){
         if(iFullBreathCount>=iNextRollAtFullBreath){
           int iRollFPS = 3 * (PlayerIsRunning()?2:1); // 4 steps is one full roll 360 degrees
-          int iStepDelay = CLOCKS_PER_SEC/iRollFPS;
+          int iStepDelay = 1000/iRollFPS;
 
-          static clock_t nextRollTime=0;
+          static Uint64 nextRollTime=0;
           static int iRollDirection=1;
           static int iRollingCount=0;
-          if(clock() >= nextRollTime){
+          if(Now >= nextRollTime){
             iRollingCount++;
 
             bitmap::ConfigureBlitdataRotation(bldRotated,iRollingCount*iRollDirection);
@@ -2729,14 +2724,14 @@ void game::UpdateAltSilhouette(bool AnimationDraw){
 
             if(iRollingCount >= 4){
               bKeepRolling=false;
-              iRollDirection = clock()%2==0 ? 1 : -1; //prepare for next roll direction TODO use last if was left or right move (will ignore up/down tho)? would look good
+              iRollDirection = VRAND()%2==0 ? 1 : -1; //prepare for next roll direction TODO use last if was left or right move (will ignore up/down tho)? would look good
               iRollingCount=0;
-              iNextRollAtFullBreath = iFullBreathCount + 2 + clock()%4; DBG1(iNextRollAtFullBreath);
+              iNextRollAtFullBreath = iFullBreathCount + 2 + VRAND()%4; DBG1(iNextRollAtFullBreath);
             }else{
               bKeepRolling=true;
             } DBG2(bKeepRolling,DBGB(bKeepRolling));
 
-            nextRollTime = clock()+iStepDelay;
+            nextRollTime = Now+iStepDelay;
           }
 
           bRotate=true;
@@ -2760,22 +2755,21 @@ void game::UpdateAltSilhouette(bool AnimationDraw){
       if(PlayerIsRunning()){
         static int iRunMultSPS=2;
         fStepsPerSecond *= iRunMultSPS; //this will not work well if the machine is too slow
-        if(globalwindowhandler::GetFPS(true) < fStepsPerSecond) iMoveStep=iRunMultSPS; //this is like a frame skip
+        if(!harness::IsReplaying() && globalwindowhandler::GetFPS(true) < fStepsPerSecond) iMoveStep=iRunMultSPS; //this is like a frame skip
       }
       if(bTired){
         fStepsPerSecond/=2;
         iMoveStep=1;
       }
-      long lFlyStepDelay = CLOCKS_PER_SEC/fStepsPerSecond;
+      float lFlyStepDelay = 1000/fStepsPerSecond;
 
       static v2 v2PtoSAmoveTo;
-      long lTimeNow=clock(); //this is animation based on real time.
       bool bDoStepNow=false;
-      static long lPreviousFlyStepTime=0;
-      if(lTimeNow-lPreviousFlyStepTime > lFlyStepDelay){
+      static Uint64 lPreviousFlyStepTime=0;
+      if(Now-lPreviousFlyStepTime >= lFlyStepDelay){
         bDoStepNow=true;
-        lPreviousFlyStepTime=lTimeNow;
-      }else{DBGSI(lTimeNow);}
+        lPreviousFlyStepTime=Now;
+      }else{DBGSI(Now);}
 
       v2 v2Dist = v2PtoSAmoveTo - v2AltSilMovingPos; DBG2(DBGAV2(v2Dist),DBGB(v2Dist<v2(2,2)));
 //      if(!v2PtoSAmoveTo.Is0() && v2AltSilMovingPos != v2PtoSAmoveTo){ //slowly move to the new spot
@@ -2793,10 +2787,10 @@ void game::UpdateAltSilhouette(bool AnimationDraw){
         // a bit more turbulence :)
         v2 v2Displ;
         int iMaxDisplacementFromCenterLess1=TILE_SIZE/4;//(PlayerIsRunning()?4:8);
-        v2Displ.X  = clock()%iMaxDisplacementFromCenterLess1;
-        v2Displ.Y  = clock()%iMaxDisplacementFromCenterLess1;
-        v2Displ.X *= clock()%2==0 ? 1 : -1;
-        v2Displ.Y *= clock()%2==0 ? 1 : -1;
+        v2Displ.X  = VRAND()%iMaxDisplacementFromCenterLess1;
+        v2Displ.Y  = VRAND()%iMaxDisplacementFromCenterLess1;
+        v2Displ.X *= VRAND()%2==0 ? 1 : -1;
+        v2Displ.Y *= VRAND()%2==0 ? 1 : -1;
 
         v2PtoSAmoveTo  = v2AltSilTopCenterPos - v2(v2OverSilhouette.X/2,0); //top left
         v2PtoSAmoveTo += v2Displ; //variation from top center
@@ -2851,7 +2845,7 @@ void game::UpdateAltSilhouette(bool AnimationDraw){
   //          iTotBlankLines--;
   //        }
         }else{
-          if(iTallState==0 && bHopping && clock()%2==0)bJump=true;
+          if(iTallState==0 && bHopping && VRAND()%2==0)bJump=true;
 
           //blank space above head
           if(!bJump)
@@ -3001,21 +2995,22 @@ void game::UpdateAltSilhouette(bool AnimationDraw){
       bldLum.Dest = bldLum.Src = v2StretchedPos;
       bldLum.Border = v2StretchedBorder; return bldLum;}();
 
-    static long iNextAlignBkgMove=0;
-    if(clock()>iNextAlignBkgMove){
+    static Uint64 iNextAlignBkgMove=0;
+    if(Now>=iNextAlignBkgMove){
       static v2 v2DisplTargetNext=v2(0,0); DBGSV2(v2DisplTargetNext);
       static v2 v2Displacement=v2(0,0); DBGSV2(v2Displacement);
       v2 v2Diff = v2DisplTargetNext-v2Displacement; DBGSV2(v2Diff);
       int iAbsPA=(abs(iPlayerAlignment)*2)+1; DBG1(iAbsPA);
       if(v2Diff.Is0()){
-        v2DisplTargetNext=v2( clock()%iAbsPA,  clock()%iAbsPA);
+        v2DisplTargetNext.X=VRAND()%iAbsPA;
+        v2DisplTargetNext.Y=VRAND()%iAbsPA;
       }else{
         if(v2Diff.X!=0)v2Displacement.X += v2Diff.X>0 ? 1 : -1;
         if(v2Diff.Y!=0)v2Displacement.Y += v2Diff.Y>0 ? 1 : -1;
       }
       bldLum.Src = v2StretchedPos+v2Displacement; DBGSV2(v2Displacement);
-      long iDisplDelay = CLOCKS_PER_SEC/iAbsPA;
-      iNextAlignBkgMove = clock()+iDisplDelay;
+      int iDisplDelay = 1000/iAbsPA;
+      iNextAlignBkgMove = Now+iDisplDelay;
     }
 
     bldLum.Luminance = bkgAlignmentLum24;
@@ -3086,10 +3081,8 @@ void game::UpdateAltSilhouette(bool AnimationDraw){
      */
     if(!Player->IsSwimming()){ //TODO wilderness: earth below and treetop on top sides, in case walking in trees square
       int iWalkFPS = 2 * (PlayerIsRunning()?3:1);
-      int iStepDelay = CLOCKS_PER_SEC/iWalkFPS;
-
-      static int iWalkStepPrevious=-1;
-      int iWalkStep = clock()/iStepDelay;
+      static Sint64 iWalkStepPrevious=-1;
+      const Sint64 iWalkStep = Now*iWalkFPS/1000;
       if(iWalkStepPrevious!=iWalkStep){
         int iHeight = v2StretchedBorder.Y * (bRolling||bSleeping ? 0.66 : 0.33);
         bldToDB.Dest = v2StretchedPos+(v2(0,v2StretchedBorder.Y-iHeight));
@@ -3129,10 +3122,8 @@ void game::UpdateAltSilhouette(bool AnimationDraw){
       static int iWaveLength=iMaxWaveLength;
       static const int iHeight = v2StretchedBorder.Y*0.75;
       static const int iLiquidFPS=5;
-      static const int iStepDelay = CLOCKS_PER_SEC/iLiquidFPS;
-
-      static int iWaveStepPrevious=-1;
-      int iWaveStep = clock()/iStepDelay;
+      static Sint64 iWaveStepPrevious=-1;
+      const Sint64 iWaveStep = Now*iLiquidFPS/1000;
       static int iDegrees;
       static int iHeightFinal;
       static int iDestDisplY;
@@ -3142,8 +3133,8 @@ void game::UpdateAltSilhouette(bool AnimationDraw){
         iDegrees+=iDegreesStep;
         if(iDegrees>=360){
           iDegrees=0;
-          iDegreesStep=30+clock()%60;
-          iWaveLength=iMaxWaveLength/(1 + clock()%3);
+          iDegreesStep=30+VRAND()%60;
+          iWaveLength=iMaxWaveLength/(1 + VRAND()%3);
         }
         iHeightFinal = iHeight + iWaveLength*portmath::Sin(iDegrees*3.14159/180);
         iDestDisplY = v2StretchedBorder.Y - iHeightFinal;
@@ -4414,7 +4405,7 @@ void game::BusyAnimation()
 
 void game::BusyAnimation(bitmap* Buffer, truth ForceDraw)
 {
-  static clock_t LastTime = 0;
+  static Uint64 LastTime = 0;
   static int Frame = 0;
   static blitdata B1 = { 0,
                          { 0, 0 },
@@ -4438,7 +4429,7 @@ void game::BusyAnimation(bitmap* Buffer, truth ForceDraw)
      reproducible. */
 
   if(ForceDraw || harness::IsReplaying()
-     || clock() - LastTime > CLOCKS_PER_SEC / 25)
+     || globalwindowhandler::GetAnimationTime() - LastTime >= 1000 / 25)
   {
     B2.Bitmap = Buffer;
     B2.Dest.X = (RES.X >> 1) - 100 + EnterTextDisplacement.X;
@@ -4458,7 +4449,7 @@ void game::BusyAnimation(bitmap* Buffer, truth ForceDraw)
     if(++Frame == 32)
       Frame = 0;
 
-    LastTime = clock();
+    LastTime = globalwindowhandler::GetAnimationTime();
   }
 }
 

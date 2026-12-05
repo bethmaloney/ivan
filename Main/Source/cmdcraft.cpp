@@ -453,7 +453,7 @@ cfestring recipedata::dbgInfo() const
   return fs;
 }
 
-clock_t RPDInitKey = clock();
+static constexpr unsigned RecipeIntegrityKey = 0x4956414E;
 
 void recipecore::SetHumanoid(character* C){
   integrityCheck(C);
@@ -473,14 +473,14 @@ void recipecore::SetHumanoid(character* C){
 
 void recipecore::integrityCheck(character* Actor) const
 {
-  if(initKey!=RPDInitKey){ //FIRST TEST!!!!!!!!!!!!!!!!!!!!!
+  if(initKey!=RecipeIntegrityKey){ //FIRST TEST!!!!!!!!!!!!!!!!!!!!!
     //TODO bools get crazy values too if not initialized
     ABORT("recipedata corrupted, not initialized or invalid");// it will not be possible to show info, would crash on it... , dbgInfo().CStr());
   }
 }
 
 recipecore::recipecore(humanoid* H,uint sel){
-  initKey = RPDInitKey;
+  initKey = RecipeIntegrityKey;
 
   h=H;
 

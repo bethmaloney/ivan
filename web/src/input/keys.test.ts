@@ -81,13 +81,19 @@ test('every key in the corpora can be typed', () => {
     for(const Line of readFileSync(join(Dir, Name), 'utf8').matchAll(/^K \d+ \d+ \d+ (\d+)/gm))
       Held.add(Number(Line[1]));
 
+  const Shifted = '~!@#$%^&*()_+{}|:"<>?';
+  const Printable = Array.from({ length: 0x7f - 0x20 }, (_, I) => {
+    const Value = 0x20 + I;
+    const Character = String.fromCharCode(Value);
+    const Delivered = One({ key: Character, shiftKey: Character !== Character.toLowerCase() || Shifted.includes(Character) });
+
+    strictEqual(Delivered, Value, Character);
+    return Delivered;
+  });
+
   const Typed = new Set([
+    ...Printable,
     One({ key: 'Enter', code: 'Enter' }),
-    One({ key: '.', code: 'Period' }),
-    One({ key: '>', code: 'Period', shiftKey: true }),
-    One({ key: '`', code: 'Backquote' }),
-    One({ key: 'y', code: 'KeyY' }),
-    One({ key: '~', code: 'Backquote', shiftKey: true }),
     One({ key: 'ArrowUp', code: 'ArrowUp' }),
     One({ key: 'ArrowLeft', code: 'ArrowLeft' })
   ]);

@@ -3991,3 +3991,47 @@ also agreed on the final screenshot and text layer. The same replay under `Graph
 matched the traces and text log. This is parity for a fixed logical layout, not a claim that the
 browser and headless replay present every frame at the same time or that pixel targeting survives
 a change in layout.
+
+### 10.9 Presentation choices and animation time are separate inputs
+
+GitHub #23. C `clock()` measures process CPU time, not elapsed time. Neither a game seed nor a
+visual seed controls it. The audit on fork main found **18 presentation choices**: four in
+`hiteffect.cpp` (a cardinal strike picks a diagonal sprite rotation), one in `item.cpp` (a thrown
+weapon's spin direction), and thirteen in `game.cpp` (map highlight and silhouette details).
+They are now `VRAND()` draws. The two draws for the silhouette's background target explicitly
+assign X then Y; argument evaluation order would let native and WASM swap them.
+
+The other **17 reads** were presentation timing: two for hit-effect expiry, twelve for map,
+silhouette and busy animations, and three for the FPS overlay. They now use the same clock:
+elapsed SDL milliseconds in live play, and the existing draw counter times 40 ms on replay.
+Reading it does not advance the counter. Busy animation still draws on every replay call because
+level generation can make several calls at one draw tick; the real FPS diagnostic and the
+silhouette's measured-FPS speed adjustment are live-only. The remaining two sites were neither
+kind: crafting's nonserialized integrity cookie is now a constant, and the only remaining
+`clock()` call is an explicit exemption for `--visual-seed random`. That argument deliberately
+requests an unpinned seed, not a random draw in the game or animation; numeric and default
+visual seeds do not take that path.
+
+**Why add a corpus.** The existing goldens all leave both effects off. The new
+`combat-animation.rec` was written with `tools/play/play.py`. It equips a wished-for axe, slashes
+a zombie one square north, then unequips and throws the axe west. The sibling config enables
+colored hit indicators and two rotations per square. Native debugger probes reached the weapon
+hit's cardinal-to-diagonal choice, `hiteffect::DrawStep`, and the thrown weapon's initial spin.
+On the original code eight runs produced three distinct frame traces and three distinct draw
+traces; its game and state traces were already stable and are byte-identical after the change.
+None of the previous corpora's goldens changed.
+
+**What the sweeps do and do not show.** Eight runs on each of native and Node WASM now agree
+with the goldens, and both targets produce the same final screen. On the combat recording, six
+visual seeds produce six distinct frame traces and identical game, state and text traces. All
+thirteen window/zoom arms have the same game RNG count and state digest. The full display sweep
+is not green: the old nongolden `effects/beams.rec` disagrees at zooms 2–6. Each of its thirteen
+arms produces byte-identical game and state traces before and after this patch, so that failure
+predates the clock change.
+
+Changing which combat effects are enabled is a different control from varying their random
+choices. On this recording, enabling both effects ends at `grng` 60,777; either effect alone
+or neither ends at 60,693. Those exact results hold before and after the patch. A debugger
+observed hit-effect cleanup removing itself from `pool::Be` with a fluid or corpse immediately
+following it. `pool::Remove` advances the active cursor and the traversal advances it again,
+skipping a gameplay entity. The clock change does not alter that traversal.

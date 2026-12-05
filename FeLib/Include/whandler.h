@@ -72,7 +72,7 @@ class globalwindowhandler
   static void SetAddFrameSkip(int i);
   static void Init();
   static void SetQuitMessageHandler(truth (*What)()){ QuitMessageHandler = What; }
-  static ulong ReadTick() { return SDL_GetTicks() / 40; }
+  static ulong ReadTick() { return SDL_GetTicks() / TickMilliseconds; }
   static void SetFunctionKeyHandler(bool (*What)(SDL_Keycode)){ FunctionKeyHandler = What; }
   static void SetControlKeyHandler(bool (*What)(SDL_Keycode)){ ControlKeyHandler = What; }
 
@@ -85,6 +85,12 @@ class globalwindowhandler
   static ulong UpdateTick()
   {
     return Tick = harness::IsReplaying() ? Tick + 1 : ReadTick();
+  }
+
+  // Animation timers share the replay draw counter without quantizing live time.
+  static Uint64 GetAnimationTime()
+  {
+    return harness::IsReplaying() ? Uint64(Tick) * TickMilliseconds : SDL_GetTicks64();
   }
 
   const static int iRestWaitKey;
@@ -101,6 +107,7 @@ class globalwindowhandler
   static void WaitUntil(ulong t);
 
  private:
+  static constexpr unsigned TickMilliseconds = 40;
   static int ChkCtrlKey(SDL_Event* Event);
   static void ProcessMessage(SDL_Event*);
   static void ProcessKeyDownMessage(SDL_Event* Event);
