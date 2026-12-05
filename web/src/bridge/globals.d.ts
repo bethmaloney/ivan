@@ -181,6 +181,13 @@ interface IvanModule {
   totalDependencies: number;
 
   onAbort?: (What: unknown) => void;
+
+  /* print and printErr are read once, as ivan.js starts. onExit is only called
+     because the build links with EXIT_RUNTIME. */
+
+  onExit?: (Status: number) => void;
+  print?: (...Line: unknown[]) => void;
+  printErr?: (...Line: unknown[]) => void;
   preRun?: (() => void)[] | (() => void);
   FS?: typeof FS;
   IDBFS?: Emscripten.FileSystemType;

@@ -1,6 +1,6 @@
 /*
  * Crash reports from a browser session. Console API, query options and the
- * three failure paths are in web/README.md; the argument for collecting any of
+ * four failure paths are in web/README.md; the argument for collecting any of
  * this unconditionally is docs/port-log.md §9.6.
  *
  * A trap in the wasm prints a stack trace to a console nobody is looking at and
@@ -267,11 +267,67 @@ export function Take(What: string, Detail: unknown, Cause: unknown = Detail): vo
        : '\n\nNo recording -- started with ?record=off.'));
 }
 
+/* ---- what the game said ---------------------------------------------
+   The tail of each output stream, kept apart: web/README.md, "What counts as a
+   crash". */
+
+const MaxSaidLines = 12;
+const MaxSaidLine = 600;
+
+const Said: string[] = [];
+const Warned: string[] = [];
+
+function Hear(Into: string[], Line: unknown[]): void {
+  Into.push(Line.map(String).join(' ').slice(0, MaxSaidLine));
+
+  if(Into.length > MaxSaidLines)
+    Into.shift();
+}
+
+/* What the exit is put down to: stdout if it said anything, stderr if not. */
+
+export function LastSaid(): string {
+  return Said.join('\n').trim() || Warned.join('\n').trim();
+}
+
+function LastWarned(): string {
+  return Said.join('\n').trim() ? Warned.join('\n').trim() : '';
+}
+
+/* Chained in front of whatever the shell put there. With nothing there the
+   runtime would have used the console itself, so that is the fallback. */
+
+type Printer = (...Line: unknown[]) => void;
+
+function Listen(Into: string[], Prior: Printer | undefined, Fallback: Printer): Printer {
+  return (...Line: unknown[]) => {
+    Safely('keeping a line of output', () => Hear(Into, Line), undefined);
+    (Prior ?? Fallback)(...Line);
+  };
+}
+
+/* V8 keeps ten frames by default, and ABORT's caller is the eleventh: every
+   wasm call here is three frames deep in asyncify's wrappers. */
+
+function Deep(Message: string): Error {
+  const Limited = Error as ErrorConstructor & { stackTraceLimit?: number };
+  const Limit = Limited.stackTraceLimit;
+
+  Limited.stackTraceLimit = 60;
+
+  try {
+    return new Error(Message);
+  } finally {
+    Limited.stackTraceLimit = Limit ?? 10;
+  }
+}
+
 /* ---- failure paths ---------------------------------------------------
-   Three, and they do not overlap: onAbort for a runtime assertion, a rejected
+   Four, and they do not overlap: onAbort for a runtime assertion, a rejected
    promise for a trap unwinding out of asyncify (which is the shape a wasm trap
-   takes here, because ASYNCIFY means main runs inside a promise), and the error
-   event for anything thrown synchronously on the main thread.
+   takes here, because ASYNCIFY means main runs inside a promise), the error
+   event for anything thrown synchronously on the main thread, and onExit with a
+   status other than zero for the game's own ABORT(), which is an orderly exit(4).
 
    Called by main.ts rather than run on import, so that importing this module
    does not require a Module or a window -- the same split music.ts made for its
@@ -289,6 +345,30 @@ export function Install(): void {
        Error made now carries the frames the reason string does not. */
     Take('aborted', Reason, Reason instanceof Error ? Reason : new Error(String(Reason)));
     Prior?.(Reason);
+  };
+
+  Module.print = Listen(Said, Module.print, (...Line) => console.log(...Line));
+  Module.printErr = Listen(Warned, Module.printErr, (...Line) => console.warn(...Line));
+
+  const PriorExit = Module.onExit;
+
+  Module.onExit = (Status: number) => {
+    if(Status !== 0) {
+      const What = 'exited with status ' + Status;
+      const Why = LastSaid() || 'no output before the exit';
+      const Also = LastWarned();
+
+      /* The message can name the character, so the cause a listener gets is the
+         status and the stack: exit() is still on it, under ABORT's caller. */
+
+      const Cause = Safely('taking a stack', () => Deep(What), new Error(What));
+      const Frames = (Cause.stack ?? '').split('\n').slice(1).join('\n');
+
+      Take(What, Why + (Also ? '\n\nstderr:\n' + Also : '') + (Frames ? '\n\n' + Frames : ''),
+           Cause);
+    }
+
+    PriorExit?.(Status);
   };
 
   addEventListener('unhandledrejection', (Event_) => {
@@ -362,4 +442,6 @@ export const Api: IvanHarness = {
 export function Reset(): void {
   Reported = false;
   Listeners.length = 0;
+  Said.length = 0;
+  Warned.length = 0;
 }

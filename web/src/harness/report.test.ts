@@ -14,7 +14,8 @@
 
 import { test } from 'node:test';
 import { deepStrictEqual, match, ok, strictEqual } from 'node:assert';
-import { Api, Build, Endpoint, Reports, Reset, Take, Text, Wire } from './report.ts';
+import { Api, Build, Endpoint, Install, LastSaid, OnCrash, Reports, Reset, Take, Text, Wire }
+  from './report.ts';
 
 const Header = '# written by tools/play/play.py\n'
                + 'ivan-record 1 seed=999 ivan=0.59\n';
@@ -431,4 +432,217 @@ test('saveRecording() falls back to the stored report after a reload', () => {
 
   strictEqual(Api.saveRecording(), false);
   match(After.Warnings.join('\n'), /saving session\.rec failed/);
+});
+
+/* ---- the game's own fatal error ----------------------------------------
+   ABORT() reaches the page as lines on Module.print and then a status on
+   Module.onExit, which is what these drive. */
+
+interface Runtime {
+  onAbort?: (Reason: unknown) => void;
+  onExit?: (Status: number) => void;
+  print?: (...Line: unknown[]) => void;
+  printErr?: (...Line: unknown[]) => void;
+}
+
+interface Shell {
+  Printed: string[];
+  Warned: string[];
+  Exits: number[];
+}
+
+function Installed(World_: World, Given: Runtime = {}): Runtime {
+  const Module_ = (globalThis as unknown as { Module: Runtime }).Module;
+
+  Object.assign(Module_, Given);
+  Define('addEventListener', () => undefined);
+  Install();
+  World_.Errors.length = 0;
+
+  return Module_;
+}
+
+function WithShell(World_: World): { Module_: Runtime; Shell_: Shell } {
+  const Shell_: Shell = { Printed: [], Warned: [], Exits: [] };
+
+  const Module_ = Installed(World_, {
+    print: (...Line) => void Shell_.Printed.push(Line.join(' ')),
+    printErr: (...Line) => void Shell_.Warned.push(Line.join(' ')),
+    onExit: (Status) => void Shell_.Exits.push(Status)
+  });
+
+  return { Module_, Shell_ };
+}
+
+/* What Abort prints for ABORT("File %s not found!", ...), line by line as the
+   runtime hands it over -- copied from a browser console, not composed. */
+
+const Aborted = ['File ./Script/dungeon.dat not found!',
+                 '',
+                 'Please submit a bug report on our forum at http://attnam.com',
+                 'including a brief description of what you did, what version',
+                 'you are running and which kind of system you are using.'];
+
+test('a fatal ABORT is a report carrying the message, the build and the recording', () => {
+  const World_ = Page({ Endpoint: 'https://collector.test/c' });
+  const { Module_, Shell_ } = WithShell(World_);
+
+  for(const Line of Aborted)
+    Module_.print?.(Line);
+
+  Module_.onExit?.(4);
+
+  const All = Stored(World_) as { what: string; detail: string; build: string;
+                                  seed: string; keys: number }[];
+
+  strictEqual(All.length, 1);
+  strictEqual(All[0]?.what, 'exited with status 4');
+  ok(All[0]?.detail.startsWith(Aborted.join('\n') + '\n\n    at '), All[0]?.detail);
+  strictEqual(All[0]?.build, 'unknown');
+  strictEqual(All[0]?.seed, '999');
+  strictEqual(All[0]?.keys, 3);
+
+  strictEqual(World_.Posts.length, 1);
+  match(World_.Posts[0]?.Body ?? '', /dungeon\.dat not found/);
+  match(World_.Errors[0] ?? '', /^ivan: exited with status 4\nFile \.\/Script/);
+
+  /* Chained, not replaced: the shell still prints and still hears the exit. */
+
+  deepStrictEqual(Shell_.Printed, Aborted);
+  deepStrictEqual(Shell_.Exits, [4]);
+});
+
+/* An ABORT message is a format string with the game's values in it, and some
+   of those are the character's name (cmdcraft.cpp's, for one). */
+
+test('a listener is handed the status and a stack, not what the game said', () => {
+  const World_ = Page();
+  const { Module_ } = WithShell(World_);
+  const Heard: { What: string; Cause: unknown }[] = [];
+
+  OnCrash((What, Cause) => void Heard.push({ What, Cause }));
+
+  Module_.print?.('Bob the human has no workbench!');
+  Module_.onExit?.(4);
+
+  strictEqual(Heard.length, 1);
+  strictEqual(Heard[0]?.What, 'exited with status 4');
+
+  const Cause = Heard[0]?.Cause;
+
+  ok(Cause instanceof Error);
+  strictEqual(Cause.message, 'exited with status 4');
+  match(Cause.stack ?? '', /\n\s+at /);
+  ok(!(Cause.stack ?? '').includes('Bob'));
+  match((Stored(World_) as { detail: string }[])[0]?.detail ?? '', /^Bob the human/);
+});
+
+test('a normal quit is not a crash', () => {
+  const World_ = Page({ Endpoint: 'https://collector.test/c' });
+  const { Module_, Shell_ } = WithShell(World_);
+  let Told = 0;
+
+  OnCrash(() => void Told++);
+
+  Module_.print?.('anything the game printed on the way out');
+  Module_.onExit?.(0);
+
+  strictEqual(Stored(World_).length, 0);
+  strictEqual(World_.Posts.length, 0);
+  strictEqual(World_.Errors.length, 0);
+  strictEqual(Told, 0);
+  deepStrictEqual(Shell_.Exits, [0]);
+});
+
+test('any other status is fatal too, and stderr is where it explains itself', () => {
+  const World_ = Page();
+  const { Module_, Shell_ } = WithShell(World_);
+
+  Module_.printErr?.('Fatal Error: Memory depleted.');
+  Module_.onExit?.(1);
+
+  const All = Stored(World_) as { what: string; detail: string }[];
+
+  strictEqual(All[0]?.what, 'exited with status 1');
+  match(All[0]?.detail ?? '', /^Fatal Error: Memory depleted\.\n\n {4}at /);
+  deepStrictEqual(Shell_.Warned, ['Fatal Error: Memory depleted.']);
+});
+
+test('an exit that said nothing still reports, and says that it said nothing', () => {
+  const World_ = Page();
+  const Module_ = Installed(World_);
+
+  Module_.onExit?.(4);
+
+  const All = Stored(World_) as { detail: string }[];
+
+  match(All[0]?.detail ?? '', /^no output before the exit\n\n {4}at /);
+});
+
+test('only the end of the output is kept, and a runaway line is cut', () => {
+  const World_ = Page();
+  const { Module_ } = WithShell(World_);
+
+  for(let I = 0; I < 40; I++)
+    Module_.print?.('line ' + I);
+
+  Module_.print?.('x'.repeat(5000));
+
+  const Kept = LastSaid().split('\n');
+
+  strictEqual(Kept.length, 12);
+  strictEqual(Kept[0], 'line 29');
+  strictEqual(Kept[11]?.length, 600);
+});
+
+test('the exit after an abort is not a second report', () => {
+  const World_ = Page();
+  const { Module_ } = WithShell(World_);
+
+  Module_.onAbort?.('Assertion failed');
+  Module_.onExit?.(1);
+
+  const All = Stored(World_) as { what: string }[];
+
+  strictEqual(All.length, 1);
+  strictEqual(All[0]?.what, 'aborted');
+});
+
+test('with no print on Module the output still reaches the console', () => {
+  const World_ = Page();
+  const Logged: string[] = [];
+  const Log = console.log;
+
+  console.log = (Message: string) => void Logged.push(Message);
+
+  try {
+    const Module_ = Installed(World_);
+
+    Module_.print?.('to stdout');
+    Module_.printErr?.('to stderr');
+  } finally {
+    console.log = Log;
+  }
+
+  deepStrictEqual(Logged, ['to stdout']);
+  deepStrictEqual(World_.Warnings, ['to stderr']);
+  strictEqual(LastSaid(), 'to stdout');
+});
+
+/* Measured, not imagined: the runtime warns on stderr at every new game, so in
+   arrival order that warning is the first line of every ABORT that follows. */
+
+test('a runtime warning on stderr does not become the reason', () => {
+  const World_ = Page();
+  const { Module_ } = WithShell(World_);
+
+  Module_.printErr?.('emscripten_set_main_loop_timing: Cannot set timing mode');
+  Module_.print?.('File ./Script/dungeon.dat not found!');
+  Module_.onExit?.(4);
+
+  const All = Stored(World_) as { detail: string }[];
+
+  ok(All[0]?.detail.startsWith('File ./Script/dungeon.dat not found!\n\nstderr:\n'
+                               + 'emscripten_set_main_loop_timing: Cannot set timing mode\n\n'),
+     All[0]?.detail);
 });

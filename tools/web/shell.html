@@ -581,7 +581,10 @@ button:hover {
         Finish();
     },
 
-    onAbort: function (Reason) { Fell(Reason); }
+    onAbort: function (Reason) { Fell(Reason); },
+
+    /* The game's own ABORT() is an exit(4), which is none of the three above. */
+    onExit: function (Status) { if (Status) Fell(); }
   };
 
   SetStatus('Loading');

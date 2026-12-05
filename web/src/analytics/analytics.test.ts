@@ -19,7 +19,11 @@ interface World {
   Sent: Sent[];
   Handlers: Map<string, ((Event_: unknown) => void)[]>;
   Warnings: string[];
-  Module: { onAbort?: (Reason: unknown) => void };
+  Module: {
+    onAbort?: (Reason: unknown) => void;
+    onExit?: (Status: number) => void;
+    print?: (...Line: unknown[]) => void;
+  };
   Make: Analytics.Maker;
 }
 
@@ -322,6 +326,30 @@ test('a wasm abort is captured, and the rejection that follows it is not a secon
   /* The reason is a string; the stack is the one taken inside onAbort. */
 
   match(String(World_.Sent[0]?.Props['stack']), /\n\s+at /);
+});
+
+/* The game's own ABORT(). Its message is the game's own words and can name the
+   character outright, so none of it is sent. */
+
+test('a fatal ABORT is captured without its message, and a normal quit is not', () => {
+  const World_ = Page({ Key: 'phc_test' });
+
+  Wire(World_);
+  World_.Sent.length = 0;
+
+  World_.Module.onExit?.(0);
+  strictEqual(World_.Sent.length, 0);
+
+  World_.Module.print?.('Bob the human has no workbench!');
+  World_.Module.onExit?.(4);
+
+  strictEqual(World_.Sent.length, 1);
+  strictEqual(World_.Sent[0]?.Props['what'], 'exited with status 4');
+  strictEqual(World_.Sent[0]?.Props['build'], 'v059-test');
+  strictEqual(World_.Sent[0]?.Props['seed'], '999');
+  strictEqual(World_.Sent[0]?.Cause?.message, 'exited with status 4');
+  match(String(World_.Sent[0]?.Props['stack']), /\n\s+at /);
+  ok(!JSON.stringify(World_.Sent[0]).includes('Bob'));
 });
 
 test('an uncaught error on the main thread is captured', () => {
