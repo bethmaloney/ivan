@@ -14,7 +14,7 @@
  * Needs an assembled dist/. See playwright.config.ts.
  */
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './page.ts';
 import { Bridges } from '../src/bridge/contract.ts';
 
 /* Emscripten's fetch of ivan.wasm is not reported to the shell's progress hook
@@ -88,7 +88,11 @@ test('every module that has crossed announced itself', async ({ page }) => {
     modules: globalThis.ivanPage.modules
   }));
 
-  expect(Announced.modules).toEqual(['sfx', 'music', 'harness', 'saves']);
+  /* analytics is the one module that is off by default: it is in the list only
+     when dist/ was built with IVAN_POSTHOG_KEY (analytics.spec.ts). */
+
+  expect(Announced.modules.filter((Name) => Name !== 'analytics'))
+    .toEqual(['sfx', 'music', 'harness', 'saves']);
   expect(Announced.build).not.toBe('');
 });
 

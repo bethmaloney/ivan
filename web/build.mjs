@@ -72,6 +72,22 @@ function BuildId() {
   }
 }
 
+/* With no key the bundle must not contain posthog-js at all, and esbuild will
+   not drop it as dead code: the package does not declare itself side-effect
+   free. So the one module that imports it is swapped for an empty one. */
+
+const PosthogKey = process.env.IVAN_POSTHOG_KEY ?? '';
+
+/** @type {import('esbuild').Plugin} */
+const NoAnalytics = {
+  name: 'no-analytics',
+  setup(Build) {
+    Build.onResolve({ filter: /\/analytics\/client\.ts$/ }, () => ({
+      path: join(Here, 'src', 'analytics', 'absent.ts')
+    }));
+  }
+};
+
 /* Annotated rather than left inferred: a bare object literal widens `format` and
    `legalComments` to string, so a typo in either would reach esbuild as a
    runtime error instead of a compile one. */
@@ -89,8 +105,11 @@ const Options = {
   logLevel: 'info',
   define: {
     IVAN_BUILD_ID: JSON.stringify(BuildId()),
-    IVAN_CRASH_ENDPOINT: JSON.stringify(process.env.IVAN_CRASH_ENDPOINT ?? '')
-  }
+    IVAN_CRASH_ENDPOINT: JSON.stringify(process.env.IVAN_CRASH_ENDPOINT ?? ''),
+    IVAN_POSTHOG_KEY: JSON.stringify(PosthogKey),
+    IVAN_POSTHOG_HOST: JSON.stringify(process.env.IVAN_POSTHOG_HOST ?? '')
+  },
+  plugins: PosthogKey ? [] : [NoAnalytics]
 };
 
 mkdirSync(OutDir, { recursive: true });

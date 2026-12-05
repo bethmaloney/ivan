@@ -3,3 +3,5 @@
 
 declare const IVAN_BUILD_ID: string;
 declare const IVAN_CRASH_ENDPOINT: string;
+declare const IVAN_POSTHOG_KEY: string;
+declare const IVAN_POSTHOG_HOST: string;
