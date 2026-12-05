@@ -4123,6 +4123,10 @@ simulation and presentation diverge, so all five golden artifacts for these thre
 were regenerated from eight consistent runs with the original inputs. `noncombat` and
 `pointer/map-and-menu` are byte-identical to their old goldens.
 
+The passive message log has one separate semantic golden, `messages/log.messages.jsonl`,
+not one trace per gameplay corpus. Its dedicated replay still matches all 25 records
+byte for byte after the pool fix, so rebasing onto the log port did not require a re-record.
+
 `verify-corpora.sh` now compares the **whole** game and state traces across all four
 `HitIndicator` / `RotateTimesPerSquare` combinations. All four end at `grng` 60,461 and
 produce four different frame traces, so the comparison does not pass by ignoring the options.
