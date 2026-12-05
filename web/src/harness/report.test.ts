@@ -435,9 +435,8 @@ test('saveRecording() falls back to the stored report after a reload', () => {
 });
 
 /* ---- the game's own fatal error ----------------------------------------
-   ABORT() is `std::cout << Message; exit(4)` (error.cpp:105): no trap, nothing
-   thrown, nothing rejected. What the page gets is lines on Module.print and
-   then a status on Module.onExit, which is what these drive. */
+   ABORT() reaches the page as lines on Module.print and then a status on
+   Module.onExit, which is what these drive. */
 
 interface Runtime {
   onAbort?: (Reason: unknown) => void;
@@ -498,7 +497,7 @@ test('a fatal ABORT is a report carrying the message, the build and the recordin
 
   strictEqual(All.length, 1);
   strictEqual(All[0]?.what, 'exited with status 4');
-  strictEqual(All[0]?.detail, Aborted.join('\n'));
+  ok(All[0]?.detail.startsWith(Aborted.join('\n') + '\n\n    at '), All[0]?.detail);
   strictEqual(All[0]?.build, 'unknown');
   strictEqual(All[0]?.seed, '999');
   strictEqual(All[0]?.keys, 3);
@@ -513,14 +512,17 @@ test('a fatal ABORT is a report carrying the message, the build and the recordin
   deepStrictEqual(Shell_.Exits, [4]);
 });
 
-test('a listener is handed an Error whose message is what the game said', () => {
+/* An ABORT message is a format string with the game's values in it, and some
+   of those are the character's name (cmdcraft.cpp's, for one). */
+
+test('a listener is handed the status and a stack, not what the game said', () => {
   const World_ = Page();
   const { Module_ } = WithShell(World_);
   const Heard: { What: string; Cause: unknown }[] = [];
 
   OnCrash((What, Cause) => void Heard.push({ What, Cause }));
 
-  Module_.print?.('Zero-sized bitmap blit attempt detected!');
+  Module_.print?.('Bob the human has no workbench!');
   Module_.onExit?.(4);
 
   strictEqual(Heard.length, 1);
@@ -529,7 +531,10 @@ test('a listener is handed an Error whose message is what the game said', () => 
   const Cause = Heard[0]?.Cause;
 
   ok(Cause instanceof Error);
-  strictEqual(Cause.message, 'Zero-sized bitmap blit attempt detected!');
+  strictEqual(Cause.message, 'exited with status 4');
+  match(Cause.stack ?? '', /\n\s+at /);
+  ok(!(Cause.stack ?? '').includes('Bob'));
+  match((Stored(World_) as { detail: string }[])[0]?.detail ?? '', /^Bob the human/);
 });
 
 test('a normal quit is not a crash', () => {
@@ -559,7 +564,7 @@ test('any other status is fatal too, and stderr is where it explains itself', ()
   const All = Stored(World_) as { what: string; detail: string }[];
 
   strictEqual(All[0]?.what, 'exited with status 1');
-  strictEqual(All[0]?.detail, 'Fatal Error: Memory depleted.');
+  match(All[0]?.detail ?? '', /^Fatal Error: Memory depleted\.\n\n {4}at /);
   deepStrictEqual(Shell_.Warned, ['Fatal Error: Memory depleted.']);
 });
 
@@ -571,7 +576,7 @@ test('an exit that said nothing still reports, and says that it said nothing', (
 
   const All = Stored(World_) as { detail: string }[];
 
-  strictEqual(All[0]?.detail, 'no output before the exit');
+  match(All[0]?.detail ?? '', /^no output before the exit\n\n {4}at /);
 });
 
 test('only the end of the output is kept, and a runaway line is cut', () => {
@@ -630,9 +635,6 @@ test('with no print on Module the output still reaches the console', () => {
 test('a runtime warning on stderr does not become the reason', () => {
   const World_ = Page();
   const { Module_ } = WithShell(World_);
-  const Heard: unknown[] = [];
-
-  OnCrash((_What, Cause) => void Heard.push(Cause));
 
   Module_.printErr?.('emscripten_set_main_loop_timing: Cannot set timing mode');
   Module_.print?.('File ./Script/dungeon.dat not found!');
@@ -640,7 +642,7 @@ test('a runtime warning on stderr does not become the reason', () => {
 
   const All = Stored(World_) as { detail: string }[];
 
-  strictEqual(All[0]?.detail, 'File ./Script/dungeon.dat not found!\n\nstderr:\n'
-                              + 'emscripten_set_main_loop_timing: Cannot set timing mode');
-  strictEqual((Heard[0] as Error).message, 'File ./Script/dungeon.dat not found!');
+  ok(All[0]?.detail.startsWith('File ./Script/dungeon.dat not found!\n\nstderr:\n'
+                               + 'emscripten_set_main_loop_timing: Cannot set timing mode\n\n'),
+     All[0]?.detail);
 });

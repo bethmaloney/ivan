@@ -403,13 +403,24 @@ The fourth is the game's own fatal error and was the one missing.
 the harness listened for the exit, an `ABORT` left its message on the console and
 no report anywhere. The status says that it died and only the output says why,
 so the harness chains `Module.print` and `Module.printErr` and keeps the last 12
-lines of each. Stdout is the report's `detail` and the message PostHog gets:
-the `ABORT` message and its bug-report footer, preceded by whatever else was
-printed just before -- the page cannot tell which lines were the message, and
-the game prints little else there. Stderr follows it in the stored report under
-a `stderr:` line and is the reason only when stdout was silent, because the
-runtime warns there at every new game (`emscripten_set_main_loop_timing`) and in
-arrival order that warning led every abort that followed. Status 1 is the
+lines of each. Stdout opens the report's `detail`: the `ABORT` message and its
+bug-report footer, preceded by whatever else was printed just before -- the page
+cannot tell which lines were the message, and the game prints little else there.
+Stderr follows under a `stderr:` line and leads only when stdout was silent,
+because the runtime warns there at every new game
+(`emscripten_set_main_loop_timing`) and in arrival order that warning led every
+abort that followed. Last is the stack taken inside `onExit`, where `exit()`,
+`Abort` and its caller are still on it. V8 keeps ten frames by default and the
+caller is the eleventh -- every wasm call is three frames deep in asyncify's
+wrappers -- so the limit is raised for that one Error.
+
+The listener, and so PostHog, gets the status and that stack and **not the
+message**. An `ABORT` message is a format string with the game's values in it,
+some of them the character's name (`cmdcraft.cpp` puts `GetName()` in one), and
+no rewrite on the page can tell a name from any other word. The stack names the
+function that called `ABORT`, which is most of what the message would have said;
+the message itself is in the stored report and the `IVAN_CRASH_ENDPOINT` POST,
+which already carry the recording and with it the name. Status 1 is the
 allocator's handler (`error.cpp:124`) on stdout and a harness failure such as a bad argv
 (`harness.cpp:139`) on stderr.
 
@@ -541,9 +552,9 @@ set of listeners on three of the same events, and it would still miss the fourth
 The stack goes twice: parsed into `$exception_list`, and raw as `stack`, because
 the parser was written for JavaScript frames and drops a wasm frame it cannot
 read. A wasm abort hands `onAbort` a string, so the Error is made there, where
-`abort()` and its callers are still on the stack. A fatal `ABORT()` is the same
-shape: the message is what the game printed, and the Error is made inside
-`onExit`, under `exit()` and whatever called `ABORT`. `ivanHarness.report('note')`
+`abort()` and its callers are still on the stack. A fatal `ABORT()` is made the
+same way inside `onExit`, but its message is only `exited with status 4`: what
+the game printed stays in the stored report ("What counts as a crash"). `ivanHarness.report('note')`
 goes down the same path and arrives as `what: reported by hand`.
 
 ### What is not
@@ -559,7 +570,9 @@ goes down the same path and arrives as `what: reported by hand`.
   the player pressed, the character's name among them, and it stays in the
   stored report. An abort message can quote a save path, which *is* the name
   (`/ivan/Save/<name>.sav`), so anything under `/ivan/` is rewritten to
-  `/ivan/<path>` in the message and the stack before it leaves.
+  `/ivan/<path>` in the message and the stack before it leaves. The game's own
+  `ABORT()` message can hold the name with no path around it, so it is not sent
+  at all.
 - **No bots.** posthog-js drops events from anything that looks automated,
   headless Chromium included — which is why `e2e/analytics.spec.ts` has to
   disguise itself to see one.

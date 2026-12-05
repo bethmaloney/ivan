@@ -328,10 +328,10 @@ test('a wasm abort is captured, and the rejection that follows it is not a secon
   match(String(World_.Sent[0]?.Props['stack']), /\n\s+at /);
 });
 
-/* The game's own ABORT(): a message on stdout and exit(4), which throws
-   nothing. A save path in it is the character's name, as above. */
+/* The game's own ABORT(). Its message is the game's own words and can name the
+   character outright, so none of it is sent. */
 
-test('a fatal ABORT is captured with its message, and a normal quit is not', () => {
+test('a fatal ABORT is captured without its message, and a normal quit is not', () => {
   const World_ = Page({ Key: 'phc_test' });
 
   Wire(World_);
@@ -340,14 +340,14 @@ test('a fatal ABORT is captured with its message, and a normal quit is not', () 
   World_.Module.onExit?.(0);
   strictEqual(World_.Sent.length, 0);
 
-  World_.Module.print?.("Can't open /ivan/Save/Bob.sav for output!");
+  World_.Module.print?.('Bob the human has no workbench!');
   World_.Module.onExit?.(4);
 
   strictEqual(World_.Sent.length, 1);
   strictEqual(World_.Sent[0]?.Props['what'], 'exited with status 4');
   strictEqual(World_.Sent[0]?.Props['build'], 'v059-test');
   strictEqual(World_.Sent[0]?.Props['seed'], '999');
-  strictEqual(World_.Sent[0]?.Cause?.message, "Can't open /ivan/<path> for output!");
+  strictEqual(World_.Sent[0]?.Cause?.message, 'exited with status 4');
   match(String(World_.Sent[0]?.Props['stack']), /\n\s+at /);
   ok(!JSON.stringify(World_.Sent[0]).includes('Bob'));
 });

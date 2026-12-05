@@ -268,17 +268,8 @@ export function Take(What: string, Detail: unknown, Cause: unknown = Detail): vo
 }
 
 /* ---- what the game said ---------------------------------------------
-   globalerrorhandler::Abort prints its message to stdout and calls exit(4)
-   (error.cpp:105), so the exit status says that it died and only the output
-   says why. The last lines are kept for that; a line is cut rather than kept
-   whole because an ABORT message is at most 512 bytes and anything longer is
-   not one.
-
-   The two streams are kept apart because they are not equally likely to be the
-   reason: Abort and the allocator's handler both write to stdout, where the
-   game prints almost nothing else, while stderr carries the runtime's own
-   warnings -- one arrives at every new game, just ahead of anything that game
-   then dies of. */
+   The tail of each output stream, kept apart: web/README.md, "What counts as a
+   crash". */
 
 const MaxSaidLines = 12;
 const MaxSaidLine = 600;
@@ -315,20 +306,34 @@ function Listen(Into: string[], Prior: Printer | undefined, Fallback: Printer): 
   };
 }
 
+/* V8 keeps ten frames by default, and ABORT's caller is the eleventh: every
+   wasm call here is three frames deep in asyncify's wrappers. */
+
+function Deep(Message: string): Error {
+  const Limited = Error as ErrorConstructor & { stackTraceLimit?: number };
+  const Limit = Limited.stackTraceLimit;
+
+  Limited.stackTraceLimit = 60;
+
+  try {
+    return new Error(Message);
+  } finally {
+    Limited.stackTraceLimit = Limit ?? 10;
+  }
+}
+
 /* ---- failure paths ---------------------------------------------------
    Four, and they do not overlap: onAbort for a runtime assertion, a rejected
    promise for a trap unwinding out of asyncify (which is the shape a wasm trap
    takes here, because ASYNCIFY means main runs inside a promise), the error
    event for anything thrown synchronously on the main thread, and onExit with a
-   status other than zero for the game's own ABORT(), which is none of those: it
-   is an orderly exit(4) that throws nothing and rejects nothing.
+   status other than zero for the game's own ABORT(), which is an orderly exit(4).
 
    Called by main.ts rather than run on import, so that importing this module
    does not require a Module or a window -- the same split music.ts made for its
    autoplay listener. It has to run before ivan.js, which the shell's script
    order guarantees: Module.arguments is read by the runtime at startup and
-   setting it afterwards would silently lose the recording, and print, printErr
-   and onExit are read from Module as early. */
+   setting it afterwards would silently lose the recording. */
 
 export function Install(): void {
   Module.arguments = Argv();
@@ -348,16 +353,19 @@ export function Install(): void {
   const PriorExit = Module.onExit;
 
   Module.onExit = (Status: number) => {
-    /* Zero is the menu's Quit, a closed window or a replay running out. Anything
-       else is a fatal error: 4 from ABORT(), 1 from the allocator's handler and
-       from a bad argv. exit() is still on the stack, under ABORT's caller. */
-
     if(Status !== 0) {
+      const What = 'exited with status ' + Status;
       const Why = LastSaid() || 'no output before the exit';
       const Also = LastWarned();
 
-      Take('exited with status ' + Status, Also ? Why + '\n\nstderr:\n' + Also : Why,
-           new Error(Why));
+      /* The message can name the character, so the cause a listener gets is the
+         status and the stack: exit() is still on it, under ABORT's caller. */
+
+      const Cause = Safely('taking a stack', () => Deep(What), new Error(What));
+      const Frames = (Cause.stack ?? '').split('\n').slice(1).join('\n');
+
+      Take(What, Why + (Also ? '\n\nstderr:\n' + Also : '') + (Frames ? '\n\n' + Frames : ''),
+           Cause);
     }
 
     PriorExit?.(Status);

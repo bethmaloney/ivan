@@ -1,7 +1,5 @@
-/* The game's own fatal error, in a real browser: ABORT() is a message on stdout
-   and exit(4), which no trap, rejection or error event announces. Its own file
-   because the module is dead afterwards. web/README.md, "What you get when it
-   crashes". */
+/* The game's own fatal error, in a real browser, in its own file because the
+   module is dead afterwards. web/README.md, "What counts as a crash". */
 
 import type { Page } from '@playwright/test';
 import { Events, expect, test } from './page.ts';
@@ -64,6 +62,7 @@ test('a fatal ABORT is a crash report and a PostHog exception', async ({ page, o
   expect(Stored.length).toBe(1);
   expect(Stored[0]?.what).toBe('exited with status 4');
   expect(Stored[0]?.detail).toContain('File ./Script/dungeon.dat not found!');
+  expect(Stored[0]?.detail).toContain('game::InitScript');
   expect(Stored[0]?.build).toBe(await page.evaluate(() => globalThis.ivanPage.build));
   expect(Stored[0]?.build).not.toBe('unknown');
   expect(Stored[0]?.seed).toBe('4242');
@@ -97,8 +96,14 @@ test('a fatal ABORT is a crash report and a PostHog exception', async ({ page, o
   expect(Crash['what']).toBe('exited with status 4');
   expect(Crash['build']).toBe(Stored[0]?.build);
   expect(Crash['seed']).toBe('4242');
-  expect(String(Crash['stack'])).toContain('File ./Script/dungeon.dat not found!');
-  expect(JSON.stringify(Crash['$exception_list'])).toContain('dungeon.dat not found');
+
+  /* Where it died rather than what it said: the message can name the character
+     and stays in the report, and the stack reaches ABORT's caller. */
+
+  expect(String(Crash['stack'])).toContain('globalerrorhandler::Abort');
+  expect(String(Crash['stack'])).toContain('game::InitScript');
+  expect(JSON.stringify(Crash['$exception_list'])).toContain('exited with status 4');
+  expect(JSON.stringify(Crash)).not.toContain('dungeon.dat');
 });
 
 test('quitting from the menu is not a crash', async ({ page, outside }) => {

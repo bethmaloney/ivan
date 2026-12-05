@@ -182,9 +182,8 @@ interface IvanModule {
 
   onAbort?: (What: unknown) => void;
 
-  /* All three are read by ivan.js as it starts and never again, so the harness
-     chains them in Install() or not at all. onExit exists because the build
-     links with EXIT_RUNTIME; the status is exit()'s argument. */
+  /* print and printErr are read once, as ivan.js starts. onExit is only called
+     because the build links with EXIT_RUNTIME. */
 
   onExit?: (Status: number) => void;
   print?: (...Line: unknown[]) => void;
