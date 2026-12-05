@@ -126,12 +126,27 @@ test('a dead key that composes nothing does not swallow what follows', () => {
   strictEqual(Down({ key: 'Escape', code: 'Escape' }), 'key');
   strictEqual(Down({ key: 'a', code: 'KeyA' }), 'key');
 
+  deepStrictEqual(Drain(), [0x1B, 0x61]);
+});
+
+test('a pair that does not compose is both characters', () => {
   Down({ key: 'Dead', code: 'Backquote' });
   Down({ key: 'Shift', code: 'ShiftLeft', shiftKey: true });
-  Down({ key: 'x', code: 'KeyX' });
-  strictEqual(Down({ key: 'b', code: 'KeyB' }), 'key');
+  strictEqual(Down({ key: '1', code: 'Digit1' }), null);
+  strictEqual(Composed({ key: '^' }), true);
+  strictEqual(Composed({ key: '1' }), true);
 
-  deepStrictEqual(Drain(), [0x1B, 0x61, 0x62]);
+  strictEqual(Down({ key: 'b', code: 'KeyB' }), 'key');
+  strictEqual(Composed({ key: 'b' }), false);
+
+  deepStrictEqual(Drain(), [0x5E, 0x31, 0x62]);
+});
+
+test('a chord straight after a dead key is still a chord', () => {
+  Down({ key: 'Dead', code: 'Backquote' });
+  strictEqual(Down({ key: 'f', code: 'KeyF', ctrlKey: true }), 'key');
+
+  deepStrictEqual(Drain(), [Ctrl | 0x66]);
 });
 
 test('a keypress with no dead key before it is not text', () => {

@@ -40,7 +40,7 @@ export function Down(E: Pressed, Apple = false): 'key' | 'fullscreen' | null {
     return null;
   }
 
-  if(Dead === 'armed' && E.key.length === 1) {
+  if(Dead === 'armed' && E.key.length === 1 && !E.ctrlKey && !E.metaKey) {
     Dead = 'composing';
     return null;
   }
@@ -60,14 +60,12 @@ export function Down(E: Pressed, Apple = false): 'key' | 'fullscreen' | null {
   return Got.fullscreen ? 'fullscreen' : Got.keys.length ? 'key' : null;
 }
 
-/* The keypress after a dead key: `^` then Space is `^`. Two characters when
-   the pair does not compose, of which this takes the first, as SDL's text did. */
+/* The keypress after a dead key: `^` then Space is `^`. A pair that does not
+   compose, `^` then `1`, is two keypresses and both are text. */
 
 export function Composed(E: { key: string }): boolean {
   if(Dead !== 'composing')
     return false;
-
-  Dead = 'no';
 
   const Typed = Text(E.key);
 
