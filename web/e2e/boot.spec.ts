@@ -92,7 +92,7 @@ test('every module that has crossed announced itself', async ({ page }) => {
      when dist/ was built with IVAN_POSTHOG_KEY (analytics.spec.ts). */
 
   expect(Announced.modules.filter((Name) => Name !== 'analytics'))
-    .toEqual(['sfx', 'music', 'harness', 'saves']);
+    .toEqual(['sfx', 'music', 'harness', 'saves', 'input']);
   expect(Announced.build).not.toBe('');
 });
 
