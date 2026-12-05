@@ -55,6 +55,7 @@
 #include "human.h"
 #include "iconf.h"
 #include "lterras.h"
+#include "mapcompare.h"
 #include "materias.h"
 #include "message.h"
 #include "miscitem.h"
@@ -3207,6 +3208,17 @@ void game::DrawEverythingNoBlit(truth AnimationDraw)
        docs/port-log.md §10.1. */
 
     drawlist::capture Capture(DOUBLE_BUFFER);
+#ifdef IVAN_WASM_BROWSER
+    if(!IsInWilderness() && mapcompare::Wanted(drawlist::Renders))
+    {
+      const v2 First(Max(Camera.X, 0), Max(Camera.Y, 0));
+      const v2 End(Min(GetCurrentLevel()->GetXSize(), Camera.X + GetScreenXSize()),
+                   Min(GetCurrentLevel()->GetYSize(), Camera.Y + GetScreenYSize()));
+      mapcompare::Begin(drawlist::Renders, DOUBLE_BUFFER, igraph::GetTileBuffer(),
+                        GetCurrentDungeonIndex(), GetCurrentLevelIndex(), Camera,
+                        CalculateScreenCoordinates(First), (End - First) * TILE_SIZE);
+    }
+#endif
     GetCurrentArea()->Draw(AnimationDraw);
   }
   Player->DrawPanel(AnimationDraw);

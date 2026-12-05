@@ -15,6 +15,7 @@ import * as Music from './audio/music.ts';
 import * as Harness from './harness/report.ts';
 import * as Saves from './saves/saves.ts';
 import * as Input from './input/input.ts';
+import * as MapCompare from './mapcompare/compare.ts';
 import * as Analytics from './analytics/analytics.ts';
 import { Make as MakeAnalyticsClient } from './analytics/client.ts';
 
@@ -85,6 +86,8 @@ globalThis.ivanInput = Input.Api;
 
 if(Input.Install())
   Loaded.push('input');
+
+globalThis.ivanMapCompare = MapCompare.Install();
 
 /* Off by default, unlike every module above: in the list only when the bundle
    was built with IVAN_POSTHOG_KEY. */

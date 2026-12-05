@@ -86,6 +86,11 @@ hash about which corpora match, in both planted directions: change one command a
 only the replay and `compare-targets.sh` reports the two oracles disagreeing. The frame hash is what
 phase C retires; this is what is left standing to check the page's input against.
 
+**The first phase C comparison is opt-in and offscreen.** The browser can shadow three consecutive
+dungeon map renders in integer WebGL2 and compare a fixed RGB565 crop with the C++ software double
+buffer (§10.8). SDL still draws and presents everything the player sees. The probe is not a
+renderer switch, and the existing frame and draw goldens stay in force.
+
 ### What is measured, and what that does and does not cover
 
 | | |

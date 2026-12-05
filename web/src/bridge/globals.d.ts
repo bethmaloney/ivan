@@ -9,6 +9,8 @@
  * globalThis, which is where both an EM_JS body and a page.evaluate() look.
  */
 
+declare var ivanMapCompare: ReturnType<typeof import('../mapcompare/compare.ts').Install>;
+
 interface IvanSfx {
   play(Path: string, Volume: number): void;
 
