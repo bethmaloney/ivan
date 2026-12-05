@@ -142,6 +142,16 @@ test('a pair that does not compose is both characters', () => {
   deepStrictEqual(Drain(), [0x5E, 0x31, 0x62]);
 });
 
+test('AltGr after a dead key is text, where it reports as Ctrl+Alt too', () => {
+  Down({ key: 'Dead', code: 'Backquote' });
+  strictEqual(Down({ key: '{', code: 'Digit7', ctrlKey: true, altKey: true,
+                     getModifierState: (Name) => Name === 'AltGraph' }), null);
+  Composed({ key: '^' });
+  Composed({ key: '{' });
+
+  deepStrictEqual(Drain(), [0x5E, 0x7B]);
+});
+
 test('a chord straight after a dead key is still a chord', () => {
   Down({ key: 'Dead', code: 'Backquote' });
   strictEqual(Down({ key: 'f', code: 'KeyF', ctrlKey: true }), 'key');

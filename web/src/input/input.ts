@@ -40,7 +40,9 @@ export function Down(E: Pressed, Apple = false): 'key' | 'fullscreen' | null {
     return null;
   }
 
-  if(Dead === 'armed' && E.key.length === 1 && !E.ctrlKey && !E.metaKey) {
+  const Chord = (E.ctrlKey && !E.getModifierState?.('AltGraph')) || E.metaKey;
+
+  if(Dead === 'armed' && E.key.length === 1 && !Chord) {
     Dead = 'composing';
     return null;
   }
