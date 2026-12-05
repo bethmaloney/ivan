@@ -63,7 +63,7 @@ for rec in "$HERE"/*.rec "$HERE"/effects/*.rec; do
   # message stream, so it moves on any trajectory change the trace could sample
   # past.
   bad=0
-  for artifact in game.jsonl text.log; do
+  for artifact in game.jsonl state.jsonl text.log; do
     distinct=$(md5sum "$WORK/$name"/*/"$artifact" | awk '{print $1}' | sort -u | wc -l)
     if [ "$distinct" -ne 1 ]; then
       printf '\n  FAIL %s: %d distinct outcomes across %d visual seeds\n' \

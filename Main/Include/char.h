@@ -324,6 +324,8 @@ class character : public entity, public id
   truth Engrave(cfestring&);
   void AddScoreEntry(cfestring&, double = 1., truth = true) const;
   long GetAP() const { return AP; }
+  double GetBaseExperience(int I) const { return BaseExperience[I]; }
+  long GetTemporaryState() const { return TemporaryState; }
   long GetNP() const { return NP; }
   stack* GetStack() const { return Stack; }
   int GetBurdenState() const { return BurdenState; }

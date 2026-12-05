@@ -70,6 +70,7 @@
 #include "team.h"
 #include "whandler.h"
 #include "wsquare.h"
+#include "wterra.h"
 #include "specialkeys.h"
 
 #include "dbgmsgproj.h"
@@ -993,10 +994,203 @@ static truth ReadGameStateForTrace(harness::gamestate& State)
   return true;
 }
 
+/* The state digest's payload (harness.h, docs/port-log.md §7.5a). Const getters
+   only: it must draw nothing from either generator and change nothing it reads.
+   Entities are named by ClassID, not prototype index, which is static-init order. */
+
+static void DigestMaterial(harness::statehash& Hash, cmaterial* Material)
+{
+  Hash.Add(Material ? Material->GetConfig() : -1);
+  Hash.Add(Material ? Material->GetVolume() : 0);
+}
+
+static void DigestItem(harness::statehash& Hash, citem* Item)
+{
+  Hash.Add(Item->GetID());
+  Hash.AddString(Item->GetProtoType()->GetClassID());
+  Hash.Add(Item->GetConfig());
+  DigestMaterial(Hash, Item->GetMainMaterial());
+  DigestMaterial(Hash, Item->GetSecondaryMaterial());
+  Hash.Add(Item->GetEnchantment());
+  Hash.Add(Item->GetLifeExpectancy());
+}
+
+static int DigestStack(harness::statehash& Hash, const stack* Stack)
+{
+  for(stackiterator i = Stack->GetBottom(); i.HasItem(); ++i)
+    DigestItem(Hash, *i);
+
+  return Stack->GetItems();
+}
+
+static void DigestEquipment(harness::statehash& Hash, ccharacter* Char)
+{
+  for(int c = 0; c < Char->GetEquipments(); ++c)
+    if(citem* Equipment = Char->GetEquipment(c))
+    {
+      Hash.Add(c);
+      DigestItem(Hash, Equipment);
+    }
+}
+
+static void DigestExperience(harness::statehash& Hash, ccharacter* Char)
+{
+  int c;
+
+  for(c = 0; c < BASE_ATTRIBUTES; ++c)
+    Hash.AddDouble(Char->GetBaseExperience(c));
+
+  for(c = 0; c < Char->GetAllowedWeaponSkillCategories(); ++c)
+  {
+    Hash.Add(Char->GetCWeaponSkill(c)->GetLevel());
+    Hash.Add(Char->GetCWeaponSkill(c)->GetHits());
+  }
+
+  /* Every counter, active or not: §6.4's first mechanism was an inactive one. */
+
+  for(c = 0; c < STATES; ++c)
+    Hash.Add(Char->GetTemporaryStateCounter(1L << c));
+}
+
+static void DigestBody(harness::statehash& Hash, ccharacter* Char)
+{
+  for(int c = 0; c < Char->GetBodyParts(); ++c)
+    if(const bodypart* BodyPart = Char->GetBodyPart(c))
+    {
+      Hash.Add(c);
+      Hash.Add(BodyPart->GetID());
+      Hash.Add(BodyPart->GetHP());
+      Hash.Add(BodyPart->GetMaxHP());
+      DigestMaterial(Hash, BodyPart->GetMainMaterial());
+    }
+}
+
+static void DigestCharacter(harness::statehash& Hash, ccharacter* Char)
+{
+  Hash.Add(Char->GetID());
+  Hash.AddString(Char->GetProtoType()->GetClassID());
+  Hash.Add(Char->GetConfig());
+  Hash.Add(Char->GetTeam() ? long(Char->GetTeam()->GetID()) : -1);
+  Hash.Add(Char->GetHP());
+  Hash.Add(Char->GetMaxHP());
+  Hash.Add(Char->GetNP());
+  Hash.Add(Char->GetAP());
+  Hash.Add(Char->GetStamina());
+  Hash.Add(Char->GetMoney());
+  Hash.Add(Char->GetTemporaryState());
+  DigestExperience(Hash, Char);
+  DigestBody(Hash, Char);
+  DigestStack(Hash, Char->GetStack());
+  DigestEquipment(Hash, Char);
+}
+
+static void DigestLevel(harness::statedigest& Digest, const level* Level)
+{
+  for(int x = 0; x < Level->GetXSize(); ++x)
+    for(int y = 0; y < Level->GetYSize(); ++y)
+    {
+      const lsquare* Square = Level->GetLSquare(x, y);
+      const glterrain* Ground = Square->GetGLTerrain();
+      const olterrain* Over = Square->GetOLTerrain();
+
+      Digest.Terrain.AddString(Ground ? Ground->GetProtoType()->GetClassID() : 0);
+      Digest.Terrain.Add(Ground ? Ground->GetConfig() : -1);
+      Digest.Terrain.AddString(Over ? Over->GetProtoType()->GetClassID() : 0);
+      Digest.Terrain.Add(Over ? Over->GetConfig() : -1);
+      Digest.Terrain.Add(Over ? Over->GetHP() : 0);
+      Digest.Terrain.Add(Over ? Over->IsOpen() | Over->IsLocked() << 1 : 0);
+      Digest.Terrain.Add(Square->GetRoomIndex());
+
+      if(Square->GetStack()->GetItems())
+      {
+        Digest.Floor.Add(x);
+        Digest.Floor.Add(y);
+        Digest.FloorItems += DigestStack(Digest.Floor, Square->GetStack());
+      }
+
+      /* A character wider than one square is digested on its first only. */
+
+      ccharacter* Char = Square->GetCharacter();
+
+      if(Char && Char->GetPos() == v2(x, y))
+      {
+        Digest.Population.Add(x);
+        Digest.Population.Add(y);
+        DigestCharacter(Digest.Population, Char);
+        ++Digest.Characters;
+      }
+    }
+}
+
+static void DigestWorldMap(harness::statedigest& Digest, const worldmap* WorldMap)
+{
+  for(int x = 0; x < WorldMap->GetXSize(); ++x)
+    for(int y = 0; y < WorldMap->GetYSize(); ++y)
+    {
+      const wsquare* Square = WorldMap->GetWSquare(x, y);
+      const gwterrain* Ground = Square->GetGWTerrain();
+      const owterrain* Over = Square->GetOWTerrain();
+
+      Digest.Terrain.AddString(Ground ? Ground->GetProtoType()->GetClassID() : 0);
+      Digest.Terrain.Add(Ground ? Ground->GetConfig() : -1);
+      Digest.Terrain.AddString(Over ? Over->GetProtoType()->GetClassID() : 0);
+      Digest.Terrain.Add(Over ? Over->GetConfig() : -1);
+
+      if(ccharacter* Char = Square->GetCharacter())
+      {
+        Digest.Population.Add(x);
+        Digest.Population.Add(y);
+        DigestCharacter(Digest.Population, Char);
+        ++Digest.Characters;
+      }
+    }
+}
+
+static truth ReadStateDigestForTrace(harness::statedigest& Digest)
+{
+  ccharacter* Player = game::GetPlayer();
+  const area* Area = game::GetCurrentArea();
+
+  if(!Player || !Area)
+    return false;
+
+  Digest.HP = Player->GetHP();
+  Digest.MaxHP = Player->GetMaxHP();
+  Digest.Stamina = Player->GetStamina();
+  Digest.NP = Player->GetNP();
+  Digest.AP = Player->GetAP();
+  Digest.Money = Player->GetMoney();
+  Digest.States = Player->GetTemporaryState();
+  Digest.Attributes = ATTRIBUTES;
+
+  for(int c = 0; c < ATTRIBUTES; ++c)
+    Digest.Attribute[c] = Player->GetAttribute(c);
+
+  DigestExperience(Digest.Experience, Player);
+  DigestBody(Digest.Body, Player);
+  Digest.Items = DigestStack(Digest.Inventory, Player->GetStack());
+  DigestEquipment(Digest.Equipment, Player);
+
+  Digest.AreaX = Area->GetXSize();
+  Digest.AreaY = Area->GetYSize();
+  Digest.FloorItems = Digest.Characters = 0;
+
+  if(game::IsInWilderness())
+    DigestWorldMap(Digest, game::GetWorldMap());
+  else
+    DigestLevel(Digest, game::GetCurrentLevel());
+
+  return true;
+}
+
+static_assert(ATTRIBUTES <= harness::StateDigestAttributes,
+              "statedigest::Attribute is too small for ATTRIBUTES");
+
 void game::Run()
 {
   PrepareStretchRegionsLazy();
   harness::SetGameStateReader(ReadGameStateForTrace);
+  harness::SetStateDigestReader(ReadStateDigestForTrace);
 
   for(;;)
   {
@@ -1005,6 +1199,7 @@ void game::Run()
        from BlitDBToScreen (docs/port-log.md §6.10d). */
 
     harness::TraceGameStep();
+    harness::TraceStateDigest();
 
     if(!InWilderness)
     {

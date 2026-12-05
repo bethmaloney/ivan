@@ -93,6 +93,7 @@ SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ${IVAN_RUNNER} "$IVAN_BIN" \
   --trace game.jsonl \
   --frame-trace frames.jsonl \
   --draw-trace draws.jsonl \
+  --state-trace state.jsonl \
   --text text.log \
   --shot screen.png \
   --headless \
@@ -105,3 +106,4 @@ SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ${IVAN_RUNNER} "$IVAN_BIN" \
 [ -s game.jsonl ] || { echo "empty game trace from $CORPUS" >&2; exit 1; }
 [ -s frames.jsonl ] || { echo "empty frame trace from $CORPUS" >&2; exit 1; }
 [ -s draws.jsonl ] || { echo "empty draw trace from $CORPUS" >&2; exit 1; }
+[ -s state.jsonl ] || { echo "empty state digest from $CORPUS" >&2; exit 1; }

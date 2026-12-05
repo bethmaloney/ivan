@@ -21,7 +21,7 @@ agree?*, *does one build agree with itself when the player configured it
 differently?*, *does anything the game draws decide anything the game keeps?*
 Only the first is in CI.
 
-Each run writes three traces. `game.jsonl` is sampled from `game::Run`'s loop, one
+Each run writes four traces. `game.jsonl` is sampled from `game::Run`'s loop, one
 record per step of the game, and carries no screen-derived quantity -- not even a
 frame number. `frames.jsonl` hashes the double buffer, one record per frame whose
 pixels moved. They were one file until §6.10d; splitting them is what lets the
@@ -31,6 +31,10 @@ draw list each map render emits, before it is replayed into that buffer: it is
 the one that still means something when the pixels are the page's, and
 `compare-targets.sh` checks it against the frame hash while both exist
 (docs/port-log.md §10.7).
+`state.jsonl` is the state
+digest (§7.5a): one record per player turn from the same loop as the game trace,
+the player's stats in the clear and a hash per region of the level, so it moves
+on a divergence that nothing draws.
 
 About twenty seconds for all three at the default eight runs — 18.6s wall, 86s
 user, on 22 idle cores. *Those figures predate docs/port-log.md §7.12's
@@ -82,6 +86,7 @@ are recorded across docs/port-log.md §6.6a–d as the check values for those fi
 | game steps (`game.jsonl`) | 426 | 5,497 | 36,710 |
 | trace frames (`frames.jsonl`) | 483 | 762 | 2,886 |
 | draw-list records (`draws.jsonl`) | 6 | 401 | 3,397 |
+| state digests (`state.jsonl`) | 4 | 193 | 1,704 |
 | cumulative RNG draws | 43,422 | 774,406 | 4,757,433 |
 | game-stream draws (`grng`) | 43,422 | 774,406 | 4,757,244 |
 | final HP | 37/37 | **35/35** | **28/36** |

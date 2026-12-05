@@ -198,6 +198,16 @@ for rec in "$HERE"/*.rec "$HERE"/effects/*.rec; do
              "$arm" "$grng" "$REFERENCE" "$expected"
     fi
 
+    # The state digest is compared whole, which game.jsonl cannot be: it is sampled from
+    # game::Run alone, never from a blit, so its sample points do not move with the arm (§7.5a).
+    if ! cmp -s "$WORK/$name/$REFERENCE/state.jsonl" "$WORK/$name/$arm/state.jsonl"; then
+      [ "$bad" -eq 0 ] && printf '\n'
+      bad=1; FAILED=1
+      printf '  FAIL %s: state.jsonl differs from %s\n' "$arm" "$REFERENCE"
+      diff "$WORK/$name/$REFERENCE/state.jsonl" "$WORK/$name/$arm/state.jsonl" \
+        | head -3 | cut -c1-400 | sed 's/^/    /'
+    fi
+
     # The arms have to be genuinely different runs, or every comparison above is vacuous. A planted
     # config that the game never read -- ivan.cfg instead of ivan.conf is the way to get that, since
     # only WIN32 takes the .cfg branch (iconf.cpp:1315) -- produces two byte-identical traces and a
