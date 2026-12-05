@@ -22,7 +22,7 @@ struct mouseclick;
  * hashing of the double buffer, RNG call counting and screen capture.
  *
  * Everything here is inert until harness::ParseArgs() sees one of --record,
- * --replay, --trace, --frame-trace, --draw-trace, --draw-list, --seed, --shot,
+ * --replay, --trace, --frame-trace, --draw-trace, --draw-list, --message-trace, --seed, --shot,
  * --shot-dir, --text or --headless. This
  * header is included from femath.cpp, whandler.cpp, graphics.cpp, sfx.cpp and
  * rawbit.cpp, all of which are compiled in every #ifdef branch, so it must not
@@ -65,6 +65,9 @@ namespace harness
   inline truth IsReplaying() { return Replaying; }
   inline truth IsTracing() { return Tracing; }
   inline truth IsCapturingText() { return CapturingText; }
+
+  truth IsTracingMessages();
+  void TraceMessages(cchar*);
 
   /*
    * --headless: run with no display and no audio device. Every SDL call that

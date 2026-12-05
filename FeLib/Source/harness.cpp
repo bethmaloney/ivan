@@ -66,6 +66,18 @@ static std::ofstream FrameTraceFile; /* the frame trace */
 static std::ofstream DrawTraceFile;  /* the draw-list trace */
 static std::ofstream DrawListFile;   /* --draw-list, the commands themselves */
 static std::ofstream StateTraceFile; /* the state digest */
+static std::ofstream MessageTraceFile;
+
+truth harness::IsTracingMessages()
+{
+  return MessageTraceFile.is_open();
+}
+
+void harness::TraceMessages(cchar* Snapshot)
+{
+  MessageTraceFile << Snapshot << '\n';
+  MessageTraceFile.flush();
+}
 static std::ifstream ReplayFile;
 
 static cchar* ReplayFileName = 0;
@@ -461,6 +473,7 @@ void harness::ParseArgs(int argc, char** argv)
   cchar* DrawTraceName = 0;
   cchar* DrawListName = 0;
   cchar* StateTraceName = 0;
+  cchar* MessageTraceName = 0;
   cchar* TextName = 0;
 
   for(int c = 1; c < argc; ++c)
@@ -483,6 +496,8 @@ void harness::ParseArgs(int argc, char** argv)
       DrawListName = NextArg(argc, argv, c);
     else if(Arg == "--state-trace")
       StateTraceName = NextArg(argc, argv, c);
+    else if(Arg == "--message-trace")
+      MessageTraceName = NextArg(argc, argv, c);
     else if(Arg == "--shot")
       ShotName = NextArg(argc, argv, c);
     else if(Arg == "--shot-dir")
@@ -532,7 +547,7 @@ void harness::ParseArgs(int argc, char** argv)
   }
 
   if(!RecordName && !ReplayName && !TraceName && !FrameTraceName && !StateTraceName
-     && !DrawTraceName && !DrawListName && !SeedOverrideSet && !ShotName && !ShotDirName && !TextName)
+     && !DrawTraceName && !DrawListName && !MessageTraceName && !SeedOverrideSet && !ShotName && !ShotDirName && !TextName)
     return;
 
   /* Before anything is opened: the first open would already have truncated the
@@ -562,10 +577,13 @@ void harness::ParseArgs(int argc, char** argv)
   for(size_t c = 0; c < sizeof(Other) / sizeof(*Other); ++c)
   {
     RejectSameFile("--draw-trace", DrawTraceName, Other[c][0], Other[c][1]);
+    RejectSameFile("--message-trace", MessageTraceName, Other[c][0], Other[c][1]);
 
     if(c + 1 < sizeof(Other) / sizeof(*Other))
       RejectSameFile("--draw-list", DrawListName, Other[c][0], Other[c][1]);
   }
+
+  RejectSameFile("--message-trace", MessageTraceName, "--draw-trace", DrawTraceName);
 
   /* The shot sidecar is derived from the shot name, so a shot called foo.txt
      would have its own text layer overwrite it, and one called foo.rec would
@@ -589,6 +607,7 @@ void harness::ParseArgs(int argc, char** argv)
                    StateTraceName);
     RejectSameFile("--shot sidecar", Sidecar.c_str(), "--text", TextName);
     RejectSameFile("--shot sidecar", Sidecar.c_str(), "--draw-trace", DrawTraceName);
+    RejectSameFile("--shot sidecar", Sidecar.c_str(), "--message-trace", MessageTraceName);
     RejectSameFile("--shot sidecar", Sidecar.c_str(), "--draw-list", DrawListName);
   }
 
@@ -628,6 +647,13 @@ void harness::ParseArgs(int argc, char** argv)
     OpenDrawList(DrawListName);
   if(StateTraceName)
     OpenStateTrace(StateTraceName);
+
+  if(MessageTraceName)
+  {
+    MessageTraceFile.open(MessageTraceName);
+    if(!MessageTraceFile.is_open())
+      Fail(festring("cannot open message trace: ") << MessageTraceName);
+  }
 
   if(TextName)
     OpenTextLog(TextName);
@@ -707,6 +733,9 @@ void harness::Shutdown()
 
   if(DrawTraceFile.is_open())
     DrawTraceFile.close();
+
+  if(MessageTraceFile.is_open())
+    MessageTraceFile.close();
 
   if(DrawListFile.is_open())
     DrawListFile.close();

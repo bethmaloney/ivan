@@ -17,6 +17,7 @@
 
 #include "feio.h"
 #include "felist.h"
+#include "messagecover.h"
 #include "graphics.h"
 #include "bitmap.h"
 #include "whandler.h"
@@ -300,6 +301,7 @@ void felist::PrepareToReturn()
 
 uint felist::Draw()
 {
+  messagecover Cover;
   EntryBkp=Entry;
 
   specialkeys::ClearRequest();
@@ -1032,9 +1034,12 @@ void felist::DrawDescription(bitmap* Buffer) const
 
 /* We suppose InverseMode != false here */
 
-void felist::QuickDraw(bitmap* Bitmap, uint PageLength) const
+void felist::QuickDraw(bitmap* Bitmap, uint PageLength,
+                       std::vector<quickrow>* Rows) const
 {
   static std::vector<festring> Chapter;
+  if(Rows)
+    Rows->clear();
   uint Width = Bitmap->GetSize().X;
   Bitmap->Fill(3, 3, Width - 6, 20 + PageLength * 10, 0);
   Bitmap->DrawRectangle(1, 1, Width - 2,
@@ -1061,8 +1066,10 @@ void felist::QuickDraw(bitmap* Bitmap, uint PageLength) const
                                               * Index / PageLength) >> 2),
                         GetBlue16(Color)  - ((GetBlue16(Color) * 3
                                               * Index / PageLength) >> 2));
-      FONT->Printf(Bitmap, v2(13, Bottom), Color, "%s",
-                   Chapter[ChapterSize - c2 - 1].CStr());
+      const festring& Text = Chapter[ChapterSize - c2 - 1];
+      FONT->Printf(Bitmap, v2(13, Bottom), Color, "%s", Text.CStr());
+      if(Rows)
+        Rows->push_back({Text, Color});
       Bottom -= 10;
 
       if(++Index == PageLength)

@@ -28,6 +28,17 @@ async function Player(page: Page): Promise<[number, number] | undefined> {
   });
 }
 
+async function LogIsPointerTransparent(page: Page): Promise<void> {
+  const Log = page.getByRole('log');
+  await expect(Log).toBeVisible();
+  const [X, Y] = await Pixel(page, 13, 478);
+  const Box = (await Log.boundingBox())!;
+  expect(Math.abs(Box.x - X)).toBeLessThan(1);
+  expect(Math.abs(Box.y - Y)).toBeLessThan(1);
+  expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id,
+    { x: Box.x + Box.width / 2, y: Box.y + Box.height / 2 })).toBe('canvas');
+}
+
 async function CommandPage(page: Page): Promise<string | undefined> {
   return page.evaluate(() =>
     [...new TextDecoder().decode(globalThis.Module.FS?.readFile('/draw.log')).matchAll(/Page ([12])\/2/g)]
@@ -83,6 +94,7 @@ for(const DPR of [1, 2]) {
       const Windowed = await Canvas.boundingBox();
       expect(Windowed?.width).not.toBe(800);
       expect(await Canvas.evaluate((Node: HTMLCanvasElement) => Node.width)).toBe(800 * DPR);
+      await LogIsPointerTransparent(page);
 
       await Move(page, 152, 296);
       await page.mouse.click(...await Pixel(page, 152, 296));
@@ -92,6 +104,7 @@ for(const DPR of [1, 2]) {
       await expect.poll(() => page.evaluate(() => document.fullscreenElement?.id)).toBe('frame');
       expect((await Canvas.boundingBox())?.width).not.toBe(Windowed?.width);
       await expect(Canvas).toBeFocused();
+      await LogIsPointerTransparent(page);
 
       await Move(page, 136, 296);
       await page.mouse.click(...await Pixel(page, 136, 296));
@@ -101,6 +114,8 @@ for(const DPR of [1, 2]) {
       await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
       await Press(page, ['ArrowRight']);
       await expect.poll(() => Player(page)).toEqual([8, 13]);
+      await page.setViewportSize({ width: 540, height: 640 });
+      await LogIsPointerTransparent(page);
     });
   });
 }

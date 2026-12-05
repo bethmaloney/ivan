@@ -51,6 +51,7 @@
 #include "felist.h"
 #include "festring.h"
 #include "graphics.h"
+#include "messagecover.h"
 #include "rawbit.h"
 #include "save.h"
 #include "whandler.h"
@@ -74,6 +75,7 @@ void iosystem::TextScreen(cfestring& Text, v2 Disp,
                           col16 Color, truth GKey, truth Fade,
                           bitmapeditor BitmapEditor)
 {
+  messagecover Cover;
   bInUse=true;
 
   bitmap Buffer(RES, 0);
@@ -170,6 +172,7 @@ int iosystem::Menu(std::vector<bitmap*> vBackGround, v2 Pos,
   if(CountChars('\r', sMS) < 1)
     return (-1);
 
+  messagecover Cover;
   bMenuIsActive=true;
   truth bReady = false;
   int iSelected = 0;
@@ -397,6 +400,7 @@ int iosystem::StringQuestion(festring& Input,
                              truth Fade, truth AllowExit,
                              stringkeyhandler StringKeyHandler)
 {
+  messagecover Cover;
   bInUse=true;
   
   /**
@@ -641,6 +645,7 @@ static long long NumberQuestionClickValue(int Clicks)
 long iosystem::NumberQuestion(cfestring& Topic, v2 Pos, col16 Color,
                               truth Fade, truth ReturnZeroOnEsc)
 {
+  messagecover Cover;
   bInUse=true;
   int LastDirection = 0, Clicks = 0;
 
@@ -790,6 +795,7 @@ long iosystem::ScrollBarQuestion(cfestring& Topic, v2 Pos,
                                  col16 Color2, int LeftKey, int RightKey,
                                  truth Fade, void (*Handler)(long))
 {
+  messagecover Cover;
   bInUse=true;
 
   long BarValue = StartValue;
@@ -1003,6 +1009,7 @@ void iosystem::AlertConfirmMsgDraw(bitmap* Buffer)
 }
 bool iosystem::AlertConfirmMsg(const char* cMsg,std::vector<festring> vfsCritMsgs,bool bConfirmMode)
 {
+  messagecover Cover;
   static bool bDummyInit = [](){graphics::AddDrawAboveAll(&AlertConfirmMsgDraw,100100,"iosystem::AlertConfirmMsgDraw"); return true;}();
 
   bInUse=true;

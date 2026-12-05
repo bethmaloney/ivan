@@ -22,6 +22,7 @@
 #include "error.h"
 #include "festring.h"
 #include "graphics.h"
+#include "messagecover.h"
 #include "rawbit.h"
 #include "specialkeys.h"
 #include "whandler.h"
@@ -174,6 +175,7 @@ bool specialkeys::ConsumeEvent(SKEvent e,festring& fsInOut){DBGLN;
     };break;
 
     case FocusedElementHelp:{DBGLN;
+      messagecover Cover;
       globalwindowhandler::SuspendKeyTimeout();
 
       std::stringstream ss(fsInOut.CStr());
@@ -281,4 +283,3 @@ bool specialkeys::ControlKeyHandler(SDL_Keycode key)
 
   return false;
 }
-

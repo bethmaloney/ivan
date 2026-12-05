@@ -40,6 +40,11 @@ export const Bridges: Record<string, Bridge> = {
   ivanMapCompare: {
     source: 'FeLib/Source/mapcompare.cpp',
     methods: ['firstRender', 'begin', 'flush', 'draw', 'cut', 'end', 'effect', 'finish']
+  },
+
+  ivanMessageLog: {
+    source: 'Main/Source/message.cpp',
+    methods: ['show', 'hide']
   }
 };
 
