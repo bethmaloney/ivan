@@ -1679,6 +1679,12 @@ level 2 for `autoplay-2000`). `noncombat` now enters at turn 2 rather than turn 
 The input files stay unchanged; game, draw, state, frame and text goldens are regenerated
 together to record the new path.
 
+The browser keyboard's seven-key replay test (§11.3) needs the new `noncombat` golden,
+not new keystrokes. Two other keyboard fixtures depend on gameplay: the changed dungeon
+shortens the window to interrupt rest, and enhanced death review uses a single `n` instead
+of two separate declines. Their tests still check interruption before the natural stop and
+that one Space dismisses the final death screen.
+
 [sync686]: https://github.com/Attnam/ivan/pull/686
 [sync689]: https://github.com/Attnam/ivan/pull/689
 [sync692]: https://github.com/Attnam/ivan/pull/692
