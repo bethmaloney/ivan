@@ -994,9 +994,8 @@ static truth ReadGameStateForTrace(harness::gamestate& State)
   return true;
 }
 
-/* The state digest's payload (harness.h, docs/port-log.md §7.5a). Const getters
-   only: it must draw nothing from either generator and change nothing it reads.
-   Entities are named by ClassID, not prototype index, which is static-init order. */
+/* The state digest's payload (§7.5a). Const getters only, so it changes nothing it
+   reads; ClassID rather than prototype index, which is static-init order. */
 
 static void DigestMaterial(harness::statehash& Hash, cmaterial* Material)
 {

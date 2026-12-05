@@ -145,16 +145,8 @@ namespace harness
 
   void SetGameStateReader(gamestatereader);
 
-  /*
-   * The state digest (docs/port-log.md §7.5a), a third trace beside the game
-   * trace and sampled from the same loop. The game trace says *when* the game
-   * moved, per step; this says *what it is*, once per player turn: the player
-   * in the clear, and one hash per region of the state so that a divergence
-   * names the region. Nothing in it comes from the screen.
-   *
-   * statehash is FNV-1a over explicit fixed-width values, never over memory:
-   * no pointer, padding byte or host-sized long can reach it (§7.9).
-   */
+  /* The state digest, docs/port-log.md §7.5a. statehash takes explicit values,
+     never memory, so no pointer, padding or host-sized long can reach it. */
 
   class statehash
   {

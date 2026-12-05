@@ -115,8 +115,8 @@ cint TraceVersion = 2;
    (drawlist.cpp's Describe), which is a change neither other trace sees. */
 
 cint DrawTraceVersion = 1;
-/* Its own number: the digest's field list will grow with the corpora, and that
-   must not read as a change to the two traces above (docs/port-log.md §7.5a). */
+
+/* The digest's field list can grow without moving the other traces (§7.5a). */
 
 cint StateTraceVersion = 1;
 cint LineSize = 512;
