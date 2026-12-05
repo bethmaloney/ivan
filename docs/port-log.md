@@ -1639,6 +1639,10 @@ the indexed pools still stop at `MISC`, so the reclassified items leave their ol
 without acquiring an indexed pool of their own. The unrestricted pool still includes them.
 That is upstream's behavior, not a category fix.
 
+The enhanced review is also used after victories and voluntary quits. Only
+the death path gets upstream's new death heading; the other callers keep the
+neutral heading when reviewing an adventure.
+
 **First difference from fork main `1140e65`, seed 999:** all three recordings agree through
 `game.jsonl` step 48. At step 49 (turn/tick 0, before there is a player position), `grng`
 changes from **11,654 to 10,807**. With the same synced native binary and the old data,
