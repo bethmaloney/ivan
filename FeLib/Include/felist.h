@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "v2.h"
+#include "festring.h"
 
 class outputfile;
 class inputfile;
@@ -47,7 +48,12 @@ class felist
   uint ScrollToLastPage(bool& JustSelectMoveOnce,bitmap& BackGround,bitmap* Buffer);
   void SetFirstDrawNoFade(bool b);
   uint GetMouseSelectedEntry(v2 v2MousePos);
-  void QuickDraw(bitmap*, uint) const;
+  struct quickrow
+  {
+    festring Text;
+    col16 Color;
+  };
+  void QuickDraw(bitmap*, uint, std::vector<quickrow>* = nullptr) const;
   void Empty();
   void EmptyDescription();
   festring GetEntry(uint) const;

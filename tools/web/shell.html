@@ -198,6 +198,35 @@ button:hover {
   outline: none;
 }
 
+.message-log {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  container-type: size;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  background: #000;
+  box-shadow: inset 0 0 0 1px #383838;
+}
+
+.message-log[hidden] { display: none; }
+
+.message-row {
+  --log-x: calc(100cqw / var(--log-width));
+  --log-y: calc(100cqh / var(--log-height));
+  height: calc(12 * var(--log-y));
+  margin-inline: calc(13 * var(--log-x));
+  flex: none;
+  font: 600 min(calc(13.5 * var(--log-x)), calc(13.5 * var(--log-y))) / calc(12 * var(--log-y)) 'Spectral', Georgia, serif;
+  white-space: pre;
+}
+
+.message-row:last-child { margin-bottom: calc(7 * var(--log-y)); }
+.message-row > span { display: block; width: max-content; transform-origin: left; }
+.message-clock { font-family: 'IBM Plex Mono', monospace; }
+
 /* ---- loading ----------------------------------------------------------- */
 
 .veil, .fault {
@@ -336,6 +365,7 @@ button:hover {
 <main class="stage">
   <div class="frame" id="frame">
     <canvas class="screen" id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+    <div class="message-log" id="message-log" role="log" aria-label="Game messages" aria-live="off" hidden></div>
 
     <div class="veil" id="veil">
       <p class="status" id="status">Loading</p>

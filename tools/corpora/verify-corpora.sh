@@ -93,6 +93,20 @@ for rec in "$HERE"/*.rec "$HERE"/pointer/*.rec; do
   fi
 done
 
+if sh "$HERE/messages/replay.sh" "$WORK/messages"; then
+  if [ "$UPDATE" -eq 1 ]; then
+    cp "$WORK/messages/messages.jsonl" "$HERE/messages/log.messages.jsonl"
+    echo "message log: golden updated"
+  elif diff -u "$HERE/messages/log.messages.jsonl" "$WORK/messages/messages.jsonl"; then
+    echo "message log: matches semantic golden"
+  else
+    FAILED=1
+  fi
+else
+  echo "message log: replay failed" >&2
+  FAILED=1
+fi
+
 if [ "$FAILED" -ne 0 ]; then
   echo "corpora FAILED -- artifacts left in $WORK" >&2
   exit 1

@@ -16,13 +16,20 @@
 
 #include <cstdarg>
 #include <cctype>
+#include <cstring>
+
+#ifdef IVAN_WASM_BROWSER
+#include <emscripten.h>
+#endif
 
 #include "iconf.h"
 #include "message.h"
+#include "messagecover.h"
 #include "festring.h"
 #include "felist.h"
 #include "game.h"
 #include "graphics.h"
+#include "harness.h"
 #include "save.h"
 #include "bitmap.h"
 #include "igraph.h"
@@ -39,6 +46,130 @@ truth msgsystem::BigMessageMode = false;
 truth msgsystem::MessagesChanged = true;
 bitmap* msgsystem::QuickDrawCache = 0;
 int msgsystem::LastMessageLines;
+
+extern bool bDrawMapOverlayEnabled;
+
+namespace
+{
+  constexpr int LogX = 13;
+  constexpr uint LogRows = 8;
+  bool PublishLog = false;
+  bool LogDrawn = false;
+  unsigned DrawGeneration;
+  const std::string EmptySnapshot;
+  std::string Snapshot, ShownSnapshot;
+  v2 LogSize, ShownLogSize, ShownScreenSize;
+
+#ifdef IVAN_WASM_BROWSER
+  EM_JS(void, ShowBrowserLog, (const char* Rows, int X, int Y, int Width,
+                              int Height, int ScreenWidth, int ScreenHeight), {
+    var Log = globalThis.ivanMessageLog;
+    if(Log) Log.show(UTF8ToString(Rows), X, Y, Width, Height, ScreenWidth, ScreenHeight);
+  });
+
+  EM_JS(void, HideBrowserLog, (), {
+    var Log = globalThis.ivanMessageLog;
+    if(Log) Log.hide();
+  });
+#endif
+
+  // Continuation rows are indented; only message heads start with a clock.
+  size_t TimePrefix(const char* Text)
+  {
+    const char* First = Text + std::strspn(Text, "0123456789");
+    if(First == Text)
+      return 0;
+
+    const auto ClockEnd = [](const char* Start) -> const char*
+    {
+      size_t Hours = std::strspn(Start, "0123456789");
+      if(!Hours || Start[Hours] != ':' || std::strspn(Start + Hours + 1, "0123456789") != 2)
+        return nullptr;
+      return Start + Hours + 3;
+    };
+
+    const char* End = ClockEnd(*First == ' ' ? First + 1 : Text);
+    if(End && *End == '-')
+      End = ClockEnd(End + 1);
+    return End && (*End == ' ' || *End == '\0') ? End - Text : 0;
+  }
+
+  void AppendJSONString(std::string& Log, const char* Text, size_t Size)
+  {
+    Log += '"';
+    for(size_t I = 0; I < Size; ++I)
+    {
+      const unsigned char C = Text[I];
+      if(C == '"' || C == '\\')
+        Log += '\\';
+      if(C < 32)
+      {
+        constexpr char Hex[] = "0123456789abcdef";
+        Log += "\\u00";
+        Log += Hex[C >> 4];
+        Log += Hex[C & 15];
+      }
+      else
+        Log += static_cast<char>(C);
+    }
+    Log += '"';
+  }
+
+  std::string MakeSnapshot(const std::vector<felist::quickrow>& Rows, uint Anchor)
+  {
+    std::string Log = "{\"anchor\":" + std::to_string(Anchor) + ",\"rows\":[";
+    for(auto Row = Rows.rbegin(); Row != Rows.rend(); ++Row)
+    {
+      if(Row != Rows.rbegin())
+        Log += ',';
+      const char* Text = Row->Text.CStr();
+      const size_t Prefix = TimePrefix(Text);
+      Log += "{\"time\":";
+      AppendJSONString(Log, Text, Prefix);
+      Log += ",\"text\":";
+      AppendJSONString(Log, Text + Prefix, std::strlen(Text + Prefix));
+      Log += ",\"color\":" + std::to_string(Row->Color) + '}';
+    }
+    return Log + "]}";
+  }
+
+  void PresentLog(bitmap*)
+  {
+    // A legacy screen invalidates the old draw even if it has already closed.
+    const bool Visible = LogDrawn && DrawGeneration == messagecover::Generation()
+                         && !messagecover::Active() && game::IsRunning()
+                         && !game::IsGenerating() && !game::IsQuestionMode()
+                         && !bDrawMapOverlayEnabled;
+    if(!Visible)
+      LogDrawn = false;
+    const auto& Next = Visible ? Snapshot : EmptySnapshot;
+    const bool Changed = Next != ShownSnapshot;
+    const bool Resized = Visible && (LogSize != ShownLogSize || RES != ShownScreenSize);
+    if(!Changed && !Resized)
+      return;
+
+    if(Changed && harness::IsTracingMessages())
+    {
+      const char* Op = !Visible ? "hide" : ShownSnapshot.empty() ? "show" : "replace";
+      std::string Event = "{\"v\":1,\"surface\":\"message-log\",\"turn\":"
+                          + std::to_string(game::GetTurn()) + ",\"op\":\"" + Op + '"';
+      if(Visible)
+        Event += ",\"snapshot\":" + Next;
+      Event += '}';
+      harness::TraceMessages(Event.c_str());
+    }
+
+#ifdef IVAN_WASM_BROWSER
+    if(Visible)
+      ShowBrowserLog(Next.c_str(), LogX, RES.Y - 122, LogSize.X, LogSize.Y, RES.X, RES.Y);
+    else
+      HideBrowserLog();
+#endif
+    ShownSnapshot = Next;
+    ShownLogSize = LogSize;
+    ShownScreenSize = RES;
+  }
+}
 
 void msgsystem::AddMessage(cchar* Format, ...)
 {
@@ -149,15 +280,24 @@ void msgsystem::Draw()
 
   if(MessagesChanged)
   {
-    MessageHistory.QuickDraw(QuickDrawCache, 8);
+    std::vector<felist::quickrow> Rows;
+    MessageHistory.QuickDraw(QuickDrawCache, LogRows, PublishLog ? &Rows : nullptr);
+    if(PublishLog)
+      Snapshot = MakeSnapshot(Rows, MessageHistory.GetSelected());
     MessagesChanged = false;
   }
 
   v2 Size = QuickDrawCache->GetSize();
   int Y = RES.Y - 122;
+  if(PublishLog && !messagecover::Active())
+  {
+    LogDrawn = true;
+    DrawGeneration = messagecover::Generation();
+    LogSize = Size;
+  }
   blitdata B = { DOUBLE_BUFFER,
                  { 0, 0 },
-                 { 13, Y },
+                 { LogX, Y },
                  { Size.X, Size.Y },
                  { 0 },
                  0,
@@ -184,6 +324,7 @@ void msgsystem::DrawMessageHistory()
 
 void msgsystem::Format()
 {
+  LogDrawn = false;
   MessageHistory.Empty();
   LastMessage.Empty();
   MessagesChanged = true;
@@ -200,6 +341,7 @@ void msgsystem::Load(inputfile& SaveFile)
 {
   MessageHistory.Load(SaveFile);
   SaveFile >> LastMessage >> Times >> Begin >> End;
+  MessagesChanged = true;
 }
 
 void msgsystem::ScrollDown()
@@ -233,6 +375,15 @@ void msgsystem::LeaveBigMessageMode()
 
 void msgsystem::Init()
 {
+#ifdef IVAN_WASM_BROWSER
+  PublishLog = true;
+#else
+  PublishLog = harness::IsTracingMessages();
+#endif
+  // Publish during presentation, after legacy overlays have had a chance to cover the log.
+  if(PublishLog)
+    graphics::AddDrawAboveAll(&PresentLog, 110000, "MessageLog");
+
   QuickDrawCache = new bitmap(v2((game::GetMaxScreenXSize() << 4) + 6, 106));
   QuickDrawCache->ActivateFastFlag();
   game::SetStandardListAttributes(MessageHistory);
@@ -241,6 +392,10 @@ void msgsystem::Init()
 
 void msgsystem::DeInit()
 {
+  LogDrawn = false;
+  if(PublishLog)
+    PresentLog(nullptr);
+
   delete QuickDrawCache;
 
 #ifndef NOSOUND
@@ -256,4 +411,3 @@ void msgsystem::ThyMessagesAreNowOld()
   for(uint c = 0; c < MessageHistory.GetLength(); ++c)
     MessageHistory.SetColor(c, LIGHT_GRAY);
 }
-

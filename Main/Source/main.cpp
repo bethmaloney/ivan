@@ -126,6 +126,7 @@ int main(int argc, char** argv)
     std::cout << "--draw-trace [file] Write the draw list's JSONL trace to file: one record per map render whose list differs from the render before, with a hash of its commands. " << std::endl;
     std::cout << "--draw-list [file] Write every draw command of every map render to file as text. " << std::endl;
     std::cout << "--state-trace [file] Write the state digest as JSONL to file: one record per player turn, with the player's stats and a hash per region of the game state. " << std::endl;
+    std::cout << "--message-trace [file] Write visible message-log changes as JSONL. " << std::endl;
     std::cout << "--seed [number] Pin the random number seed. Continuing a saved game ignores this, as the seed is stored in the save. " << std::endl;
     std::cout << "--visual-seed [number|random] Seed the presentation generator, which decides no game state. Fixed by default so frames reproduce; 'random' is the arm that checks nothing leaks from it. " << std::endl;
     std::cout << "--shot [file.png] Write the screen to a PNG when the run ends, plus a .txt sidecar holding every string on it. " << std::endl;

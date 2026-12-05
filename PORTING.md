@@ -59,7 +59,7 @@ on seam 1. The browser build has never been compared against a golden and is not
 
 | Crossed into `web/` | Still C++ |
 |---|---|
-| sound effects (§9.7), music (§9.8), the harness (§9.6), saves (§9.10), the keyboard (§11) | graphics (native groundwork only, §10), the pointer, the UI |
+| sound effects (§9.7), music (§9.8), the harness (§9.6), saves (§9.10), keyboard and pointer (§11), passive message log | visible map graphics (§10), stats panel, prompts, menus and message history |
 
 `audio/` retains the playlist bridge to the page, not the native MIDI engine. `tools/web/` holds
 `shell.html`, the build tooling (`dist.py`, `serve.py`) and the landing page; **there is no
@@ -88,9 +88,22 @@ phase C retires; this is what is left standing to check the page's input against
 
 **The phase C comparison is opt-in and offscreen.** The browser can shadow the whole logical
 map at every render of the four committed corpora, including the world map, and compare integer
-WebGL2 against the C++ software double buffer (§10.8). SDL still draws and presents everything
-the player sees, and the existing frame and draw goldens stay in force.
+WebGL2 against the C++ software double buffer (§10.8). SDL still draws and presents the visible
+map, and the existing frame and draw goldens stay in force.
 See [what remains before switching the visible map](docs/webgl-map-switch.md).
+
+**Phase D starts with the passive log, not the font renderer.** `msgsystem::Draw` takes the same
+eight bottom-anchored rows that `felist::QuickDraw` paints, including wrapped continuation rows
+and the age-adjusted colors. It publishes a snapshot and logical framebuffer rectangle when the
+canvas presents. The page layers Spectral and IBM Plex Mono over that rectangle without owning
+any input or map coordinates. The opaque layer replaces the visible glyphs; the bitmap underneath
+remains the fallback when a legacy screen covers it or the page bridge is off. The `M` history,
+message folding, scroll anchor, and save format are unchanged.
+
+Lists, menus, fades and prompts invalidate the staged rectangle. At presentation the producer also
+checks the dungeon generation, map overview and game question flags. An animation present alone
+does not reshow an invalidated log; it takes another gameplay draw. See the message trace below for
+the native/Node oracle and `web/e2e/message-log.spec.ts` for the browser's typography and lifetime.
 
 ### What is measured, and what that does and does not cover
 
@@ -399,6 +412,9 @@ longer corpora were generated.
 --state-trace [file]  Write the state digest: one record per player turn, with the
                       player's stats and a hash per region of the game state
                       (§7.5a). Nothing in it is from the screen either.
+--message-trace [file]
+                      Write changes to the passive game log: ordered rows, selected
+                      anchor, and visibility, independent of fonts and pixels.
 --seed     [number]   Pin the RNG seed. Continuing a saved game ignores this
                       (the seed is stored in the save).
 --visual-seed [n|random]
@@ -531,10 +547,17 @@ whole table.
 
 ### Trace format
 
-Four files, and **which one a fact belongs in is the question worth getting right** (§6.10d). The game
+Four whole-game files, and **which one a fact belongs in is the question worth getting right** (§6.10d). The game
 trace and the state digest outlive the renderer; the frame trace is replaced by whatever draws the game next; the draw
 trace is presentation that outlives the renderer anyway, because the list it hashes is what the next
 renderer is handed (§10.7).
+
+The separate `--message-trace` is the semantic oracle for the log's browser surface. A v1
+`message-log` record carries the game turn and `show`, `replace` or `hide`. The first two include
+the selected anchor and rows in reading order, with timestamp/turn separated from prose and the
+RGB565 age tone. It records changes, not frames or coordinates. Both `verify-corpora.sh` and
+`compare-targets.sh` replay `tools/corpora/messages/log.rec` with `ShowTurn` enabled to cover
+wrapped text, repeated messages, scrolling, fades and legacy screens.
 
 ```json
 {"trace":"game","ver":2,"seed":999}

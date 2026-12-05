@@ -118,6 +118,14 @@ for rec in "$HERE"/*.rec "$HERE"/pointer/*.rec; do
   fi
 done
 
+if IVAN_BIN=$A sh "$HERE/messages/replay.sh" "$WORK/messages/a" && \
+   IVAN_BIN=$B sh "$HERE/messages/replay.sh" "$WORK/messages/b" && \
+   diff -u "$WORK/messages/a/messages.jsonl" "$WORK/messages/b/messages.jsonl"; then
+  echo "message log: semantic traces agree"
+else
+  FAILED=1
+fi
+
 if [ "$SPLIT" -ne 0 ]; then
   echo "the frame hash and the list hash disagree on $SPLIT corpora" >&2
 fi

@@ -205,12 +205,17 @@ test('a key leaves the death screen, for the main menu', async ({ page }) => {
   const Playlist = () => page.evaluate(() => globalThis.ivanMusic.playlist());
 
   await Boot(page, '?seed=999&text=/draw.log');
+  await Press(page, Start);
+  const Log = page.getByRole('log', { includeHidden: true });
+  await expect(Log).toBeVisible();
 
   /* Wizard mode, lose the head, decline to be saved from it, and exit the
      enhanced adventure review with its single 'n' shortcut. */
 
-  await Press(page, [...Start, 'Backquote', 'KeyY', 'Digit0', 'KeyH', 'KeyY', 'KeyN']);
+  await Press(page, ['Backquote', 'KeyY', 'Digit0', 'KeyH', 'KeyY', 'KeyN']);
   await expect.poll(() => Drew(page, 'Unfortunately you died.')).toBe(true);
+  await expect(Log).toBeHidden();
+  await expect(Log.locator('.message-row')).toHaveCount(0);
   expect(await Playlist()).not.toContain('mainmenu.mid');
 
   // Let the six-frame fade finish so this press arrives in the animated READ_KEY loop.
@@ -219,6 +224,7 @@ test('a key leaves the death screen, for the main menu', async ({ page }) => {
   await page.locator('#canvas').press('Space');
   await expect.poll(async () => (await Consumed(page)).slice(Before)).toEqual([32]);
   await expect.poll(Playlist).toContain('mainmenu.mid');
+  await expect(Log).toBeHidden();
 });
 
 test('holding Escape stops wizard auto-play on the next step', async ({ page }) => {
