@@ -4058,3 +4058,37 @@ or neither ends at 60,693. Those exact results hold before and after the patch. 
 observed hit-effect cleanup removing itself from `pool::Be` with a fluid or corpse immediately
 following it. `pool::Remove` advances the active cursor and the traversal advances it again,
 skipping a gameplay entity. The clock change does not alter that traversal.
+
+### 10.10 Acid-rain pixels changed the next explosion's damage
+
+On the seed-999 `effects/beams.rec`, zoom 1 ended at `grng` 67,331 and zoom 6 at 47,926.
+Bisecting the replay by key prefix found identical traces through key 80 (select the fireball
+wand). Key 81 (right) is the first divergent command: the game trace agrees through step 186
+(turn 5, tick 125, `grng` 27,441); step 187 samples 30,757 at zoom 1 versus 30,157 at zoom 6.
+The first differing state digest is turn 6, tick 126, reached with key 82: the player is at
+`(22,10)` with 66 HP at zoom 1 and `(67,14)` with 87 HP at zoom 6.
+
+The fireball breaks a wand of acid rain, then a later explosion batch redraws the map before
+applying damage. A debugger trace of `femath::Rand()` in that window found
+`level::TriggerExplosions` → `level::Draw` → `lsquare::Draw` → `rain::Draw` →
+`rain::RandomizeDropPos` on the game stream. The first rain roll is draw 28,238 in both arms;
+zoom 1 spends 2,520 rolls on falling pixels before damage resumes, zoom 6 spends 1,920.
+The first gameplay caller after that redraw is `scroll::ReceiveDamage`. For the same 75 fire
+damage, the instant-burn test (`RAND() % (250 / Damage) == 0`) gets remainder 2 at zoom 1 and
+0 at zoom 6. The same scroll survives that roll in one arm and burns away in the other.
+
+Only the rendered drop position, start tick and lifetime now use `VRAND()`. The rain entity's
+spill timing and `rain::Be` still use the game stream. The recording is unchanged and stays
+nongolden. After the fix it reaches 58 particle draw calls and six explosion draw calls in
+both zooms; the debugger counted 1,164 drop initializations at zoom 1 and 893 at zoom 6.
+It still does not reach `lsquare::DrawLightning`, and all display arms end at `grng` 59,631.
+
+The old display oracle compared only the last `grng` and the whole state digest. Even when
+gameplay agrees, the default `game.jsonl` samples at blits as well as game steps, so a clipped
+explosion can omit a sample. This also predates the rain fix on `autoplay-2000`: zoom 6 omits
+step 31,461, where a projectile flies outside the viewport and `item::Fly` skips a blit.
+Adding flight samples to the default trace changed its golden starting at step 31,787 without
+changing gameplay. Instead, `compare-configs.sh` uses `--trace-simulation`: the game loop and
+recorded input boundaries (including exhaustion) supply samples, never blits. It compares both
+game and state traces byte for byte and still requires different frame traces. The default
+diagnostic trace and all committed goldens are unchanged.

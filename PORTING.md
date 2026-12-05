@@ -98,7 +98,7 @@ See [what remains before switching the visible map](docs/webgl-map-switch.md).
 |---|---|
 | Each corpus, 8 isolated runs — trace, text log, PNG | **1 distinct outcome**, matching the committed golden |
 | The longest corpus, 16 concurrent runs on a saturated machine | **1 distinct outcome**, byte-identical to the unloaded run — 1,703 turns, 28 distinct death messages, 4.8M RNG draws (re-measured on the §7.12 re-recording, 16 runs on 4 cores) |
-| Each corpus at thirteen display configs (six zooms, seven windows to 2560x1440), one build | **the same game-stream position (`grng`)** in every arm, nothing pinned (§6.10a) |
+| Keyboard and effects corpora at thirteen display configs (six zooms, seven windows to 2560x1440), one build | **byte-identical game and state traces**, different frame traces (§10.10) |
 | Each corpus at six `--visual-seed` values, one build | **a byte-identical game trace**, and a frame trace that differs — the liveness half (§6.10d) |
 | Native vs WASM, all three corpora | trace, text log, screenshot, sidecar, `.wm` and every level file **byte-identical** |
 | Native vs WASM, the draw list — 229,297 commands on the longest corpus | **byte-identical digests**, and the same verdict as the frame hash on every corpus (§10.7) |
@@ -131,9 +131,9 @@ generate. Native-vs-WASM is unblocked *for the reached paths* and unproven elsew
 - **Every run above uses one window size and one zoom.** `run-corpus.sh` pins the configuration,
   which is what makes the comparisons mean anything and is also why the player's `DungeonGfxScale`
   sat in the game's random stream unnoticed for the whole port (§6.10). `compare-configs.sh` varies
-  both axes on four recordings and compares one integer each, plus the whole state digest since
-  §7.5a; §6.10a is the list of what it still cannot see. Its window axis used to stop at width 1024, where the backdrop started deciding the
-  character you roll; §7.12 fixed that and the sweep now runs to 2560x1440.
+  both axes and compares the whole game and state traces (§10.10). Its window axis used to stop at
+  width 1024, where the backdrop started deciding the character you roll; §7.12 fixed that and
+  the sweep now runs to 2560x1440.
 
 ## The input seam
 
@@ -320,10 +320,10 @@ the goldens. Four scripts answer four different questions:
   other: *do these two builds agree?* It asks that of the pixels and of the draw list separately and
   fails if the two answers differ (§10.7); when the list differs it prints the first differing
   command.
-- **`compare-configs.sh`** replays keyboard corpora at every `DungeonGfxScale` and several window sizes
-  on one build and compares the game-stream draw count: *does one build agree with itself when the
-  player configured it differently?* It is the newest and the narrowest — one integer per corpus,
-  two config axes swept as a star — and §6.10a is the honest account of its reach.
+- **`compare-configs.sh`** replays keyboard and effects corpora at every `DungeonGfxScale` and
+  several window sizes on one build: *does one build agree with itself when the player configured
+  it differently?* It compares game and state traces, not pixels; game samples are independent of
+  blits in this check (§10.10). The two axes are swept as a star, not crossed (§6.10a).
 - **`fuzz-visual.sh`** replays keyboard corpora varying only `--visual-seed` and compares the game trace:
   *does anything the game draws decide anything the game keeps?* It and `compare-configs.sh` cover
   different mistakes and neither contains the other — the sweep sees a *game*-generator draw behind a
@@ -380,10 +380,12 @@ longer corpora were generated.
 ```
 --record   [file]     Record consumed keys and pointer events to file.
 --replay   [file]     Play back a recording instead of reading real input.
---trace    [file]     Write the game's JSONL trace: one record per game step,
-                      carrying the turn, the clock, the player, the creation
-                      counters and the draw counts. Nothing in it comes from the
-                      screen, so it outlives the renderer (§6.10d).
+--trace    [file]     Write the game's JSONL trace: sample the turn, clock,
+                      player, creation counters and RNG counts on a game step
+                      or a blit; write only when the sample changes.
+--trace-simulation   With --trace, sample at game steps and replay input
+                      boundaries instead of blits, so display arms can compare
+                      the whole file (§10.10).
 --frame-trace [file]  Write the presentation's JSONL trace: one record per frame
                       whose pixels differ from the previous frame's, carrying a
                       hash of the double buffer.

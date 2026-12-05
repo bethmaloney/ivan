@@ -82,6 +82,7 @@ static ulong TraceIndex = 0;      /* records in the frame trace */
 static ulong StepIndex = 0;       /* records in the game trace */
 
 static truth FrameTracing = false;
+static truth TraceSimulationOnly = false;
 static harness::gamestatereader ReadGameState = 0;
 static harness::gamestate LastState;
 static truth LastStateValid = false;
@@ -472,6 +473,8 @@ void harness::ParseArgs(int argc, char** argv)
       ReplayName = NextArg(argc, argv, c);
     else if(Arg == "--trace")
       TraceName = NextArg(argc, argv, c);
+    else if(Arg == "--trace-simulation")
+      TraceSimulationOnly = true;
     else if(Arg == "--frame-trace")
       FrameTraceName = NextArg(argc, argv, c);
     else if(Arg == "--draw-trace")
@@ -779,6 +782,9 @@ truth harness::NextReplayKey(int& Key, mouseclick& Mouse)
 {
   if(!Replaying || ReplayExhausted)
     return false;
+
+  if(TraceSimulationOnly)
+    TraceGameStep();
 
   char Line[LineSize];
   truth Terminated = false;
@@ -1307,20 +1313,10 @@ void harness::TraceFrame()
 {
   ++FrameIndex;
 
-  /* A second sampler for the game trace, and the reason is coverage rather than
-     graphics. game::Run's loop does not start until the menus, character
-     creation and the first level generation are done -- 1,067,066 of noncombat's
-     1,074,979 draws, 87% of the run, in a straight line with no natural sample
-     point. Blits happen throughout it (the busy animation), so sampling here as
-     well localises a divergence in that phase to a few thousand draws instead of
-     to "before step 0".
-
-     It cannot make the game trace depend on the screen: a record is emitted only
-     when the game's own fields moved, so an extra sample of an unchanged game
-     writes nothing. When the renderer leaves C++ this call goes with it and the
-     generation phase needs a sampler of its own (§7.11). */
-
-  TraceGameStep();
+  /* Blits give the default trace extra diagnostics, but zoom can skip a blit
+     between simulation steps. Display comparisons sample at replay input instead. */
+  if(!TraceSimulationOnly)
+    TraceGameStep();
 
   if(CapturingText)
     HandOverText();
