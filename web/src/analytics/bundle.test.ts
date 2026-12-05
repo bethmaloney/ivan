@@ -1,8 +1,5 @@
-/*
- * "Off" has to mean the library is not there, not that it is there and idle:
- * analytics.test.ts can only show that nothing was called. This builds the
- * bundle both ways and reads it.
- */
+/* Off has to mean the library is absent, not idle, and only reading the bundle
+   shows that: this builds it both ways. */
 
 import { test } from 'node:test';
 import { match, ok } from 'node:assert';

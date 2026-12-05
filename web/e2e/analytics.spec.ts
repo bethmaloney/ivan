@@ -1,18 +1,10 @@
-/*
- * Analytics, against whichever bundle dist/ was assembled with.
- *
- * Built without IVAN_POSTHOG_KEY -- a developer's machine -- the page must ask
- * for nothing outside its own origin. Built with one -- CI, which tests the
- * artifact it publishes -- the same page must report itself, and e2e/page.ts
- * answers those requests so none of it reaches PostHog. One of the two always
- * skips; ivanPage.modules says which.
- */
+/* Analytics against whichever bundle dist/ holds: keyed or not, one test always
+   skips. web/README.md, "The browser suite and a keyed build". */
 
 import { Events, expect, test } from './page.ts';
 
-/* posthog-js drops everything from a browser that looks like a bot, and a
-   headless Chromium under Playwright looks like one three ways -- right for
-   production, wrong for the one test that has to see an event. */
+/* posthog-js drops events from anything that looks automated, which headless
+   Chromium under Playwright does three ways. */
 
 test.use({
   userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) '
@@ -52,10 +44,8 @@ test('a build with a key reports the page, a game and a crash, and keeps no iden
 
   const Build = await page.evaluate(() => globalThis.ivanPage.build);
 
-  /* Four Enters take the default character from the menu to the world map
-     (tools/play/play.py's START_KEYS); any more land on a map that ignores
-     them. Pressed until the event shows rather than counted, because each one
-     is only consumed when the game next asks for a key. */
+  /* Pressed until the event shows rather than counted: a key is only consumed
+     when the game next asks for one, and extras land on a map that ignores them. */
 
   await expect.poll(async () => {
     await page.locator('#canvas').press('Enter');

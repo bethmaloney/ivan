@@ -1,23 +1,5 @@
-/*
- * Where the game is -- menu or playing -- worked out from the two things the
- * wasm side already lets the page see: the music playlist and the save files it
- * opens.
- *
- * Nothing in the C++ announces "a game started". But game.cpp pushes
- * newgame.mid at the top of NEW_GAME, mainmenu.mid whenever game::End returns
- * to the menu, and defeat.mid / victory.mid from the two endings, and
- * audio::PushPlaylist forwards every change whatever the volume is. So a new
- * game, a death, a win and a quit are all readable from here without a new
- * seam.
- *
- * A loaded game is not, quite: game::Load sets no music, so a save made on the
- * world map resumes with mainmenu.mid still on the list until the player walks
- * into somewhere. What a load does do is open a world or level file to read.
- * The Continue menu reads each .sav for its header and never touches those, so
- * a read-only open of anything else under Save/ is a game being loaded.
- *
- * It is inference, and web/README.md says what it cannot tell apart.
- */
+/* Menu or playing, inferred from the music playlist and the save files the game
+   opens, since the C++ announces neither. The argument is in web/README.md. */
 
 export type Started = 'new' | 'loaded';
 export type Ended = 'death' | 'victory' | 'quit';

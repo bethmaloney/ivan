@@ -1,12 +1,5 @@
-/*
- * The `test` every spec here imports, which differs from Playwright's in one
- * way: nothing the page asks for outside its own origin reaches the network.
- *
- * CI runs this suite against the artifact it is about to publish, and that
- * artifact is built with the real PostHog key. Without this, every run would
- * file a page view and a hand-made crash in the owner's project. Answering the
- * requests here instead also makes them something a test can read.
- */
+/* The `test` every spec imports: nothing leaves the page's own origin. CI runs
+   against a build holding the real PostHog key (web/README.md). */
 
 import { test as Base } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';

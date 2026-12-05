@@ -78,9 +78,8 @@ globalThis.ivanSaves = Saves.Api;
 Saves.Install();
 Loaded.push('saves');
 
-/* Last, and absent from the list unless the bundle was built with
-   IVAN_POSTHOG_KEY: every other module is on by default and this one is off, so
-   its name here means "this page reports usage" rather than "this loaded". */
+/* Off by default, unlike every module above: in the list only when the bundle
+   was built with IVAN_POSTHOG_KEY. */
 
 Harness.OnCrash((What, Cause, Made) => {
   Analytics.Crashed(What, Cause, Made && { seed: Made.seed, ivan: Made.ivan, keys: Made.keys });

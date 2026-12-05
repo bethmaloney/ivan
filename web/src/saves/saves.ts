@@ -253,8 +253,7 @@ function Touched(Path: string): void {
   Schedule(DebounceMs);
 }
 
-/* Opens, for whoever asked: the game says nothing about loading a save, and
-   which file it opens to read is the only place the page can see one happen
+/* A file opened to read is the only sign of a save being loaded
    (analytics/game.ts). Runs inside an fopen, so a listener may not throw. */
 
 type OpenListener = (Path: string, Flags: number) => void;

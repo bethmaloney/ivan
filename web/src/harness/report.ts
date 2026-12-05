@@ -230,9 +230,8 @@ export function OnCrash(Fn: Listener): void {
 
 let Reported = false;
 
-/* Cause is the thing that was thrown, when there is one: Detail is its stack as
-   text, which is what a report stores, and a listener that wants the Error
-   itself cannot get it back out of a string. */
+/* Cause is the thing thrown; Detail is its stack as text, which a listener
+   wanting the Error itself cannot get back out of a string. */
 
 export function Take(What: string, Detail: unknown, Cause: unknown = Detail): void {
   if(Reported)

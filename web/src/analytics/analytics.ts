@@ -1,12 +1,5 @@
-/*
- * Usage and crash analytics: is anyone playing, and is it crashing. What is
- * sent, and what deliberately is not, is listed in web/README.md.
- *
- * Off unless the bundle was built with IVAN_POSTHOG_KEY. This module never
- * imports posthog-js: main.ts hands Install() the function that makes a client,
- * and build.mjs swaps that function's module for an empty one when there is no
- * key, so a keyless bundle does not contain the library at all.
- */
+/* Usage and crash analytics, off unless built with IVAN_POSTHOG_KEY. What is
+   sent and what is not: web/README.md. Never imports posthog-js; see client.ts. */
 
 import { BuildId, PosthogHost, PosthogKey } from '../platform/build.ts';
 import * as Query from '../platform/query.ts';
@@ -21,9 +14,8 @@ export interface Client {
 
 export type Maker = (Key: string, Host: string) => Client | null;
 
-/* What Crashed() is told about the session, which is a subset of the harness's
-   report and pointedly not all of it: the recording is every key the player
-   typed, their character's name included. */
+/* A subset of the harness's report, and pointedly not its recording: that is
+   every key the player typed, the character's name included. */
 
 export interface CrashContext {
   seed: string | null;
@@ -98,9 +90,8 @@ export function Crashed(What: string, Cause: unknown, Context: CrashContext | nu
   Safely('sending a crash', () => {
     const Made = AsError(What, Cause);
 
-    /* The stack travels twice: parsed by posthog-js into $exception_list, and
-       raw here, because its parser was written for JavaScript frames and a
-       wasm frame it cannot read is dropped rather than passed through. */
+    /* Sent parsed and raw: posthog-js's parser is written for JavaScript
+       frames and drops a wasm frame it cannot read. */
 
     To.exception(Made, {
       build: BuildId(),
@@ -134,9 +125,8 @@ export function Opened(Path: string, Flags: number): void {
 }
 
 function Beat(): void {
-  /* A tab left open on the menu overnight is not somebody playing: a beat needs
-     the page visible and at least one key or click since the last one. Only
-     that there was one is kept, never which. */
+  /* A tab left open overnight is not somebody playing. Only that there was a
+     key or click is kept, never which. */
 
   if(!Stirred || globalThis.document?.visibilityState === 'hidden')
     return;

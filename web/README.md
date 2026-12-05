@@ -444,6 +444,13 @@ that imports `posthog-js` (`client.ts`), and `build.mjs` resolves that import to
 `absent.ts` instead — esbuild cannot drop the library as dead code, because the
 package does not declare itself side-effect free. A keyless bundle is 16.5KB and
 a keyed one 226.7KB (75KB gzipped); `bundle.test.ts` builds both and reads them.
+The keyed size is posthog-js's slim, no-external build plus the one extension
+`client.ts` asks for: the slim build has a `captureException()` with nothing
+behind it, which returns undefined and sends nothing, silently. That pair is
+214KB minified by itself against 452KB for the default build, and has no session
+recorder, surveys, toolbar or autocapture compiled in and no code path that
+fetches them from PostHog's CDN afterwards.
+
 So a local build, the corpora and `npm run e2e` on a developer's machine load
 nothing and send nothing. `?analytics=off` switches a keyed build off for one
 page load.

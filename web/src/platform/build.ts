@@ -25,9 +25,8 @@ export function CrashEndpoint(): string {
   return typeof IVAN_CRASH_ENDPOINT === 'undefined' ? '' : IVAN_CRASH_ENDPOINT;
 }
 
-/* Empty means analytics is off, and with it build.mjs leaves posthog-js out of
-   the bundle altogether. A project key is public -- it ships to every player --
-   so like the crash endpoint it is configuration, not a secret. */
+/* Empty means analytics is off and posthog-js is not in the bundle. The key is
+   public -- it ships to every player -- so it is configuration, not a secret. */
 
 export function PosthogKey(): string {
   return typeof IVAN_POSTHOG_KEY === 'undefined' ? '' : IVAN_POSTHOG_KEY;

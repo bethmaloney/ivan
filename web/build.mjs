@@ -72,9 +72,8 @@ function BuildId() {
   }
 }
 
-/* With no key the bundle must not contain posthog-js at all, and esbuild will
-   not drop it as dead code: the package does not declare itself side-effect
-   free. So the one module that imports it is swapped for an empty one. */
+/* esbuild cannot drop posthog-js as dead code (the package declares no
+   sideEffects), so with no key the one module importing it is swapped out. */
 
 const PosthogKey = process.env.IVAN_POSTHOG_KEY ?? '';
 

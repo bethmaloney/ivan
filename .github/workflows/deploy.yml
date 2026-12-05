@@ -162,9 +162,8 @@ jobs:
 
       # One step, because emsdk_env.sh exports EMSDK and a PATH that emcmake
       # needs and that does not survive the step boundary.
-      # The PostHog project key is a repository *variable*, not a secret: it is
-      # a public client-side key that ships inside ivan-page.js. Unset, both
-      # are empty and build.mjs leaves posthog-js out of the bundle entirely.
+      # Repository *variables*, not secrets: the key is public and ships in ivan-page.js.
+      # Unset, both are empty and posthog-js is left out of the bundle.
       - name: Build for the browser
         env:
           IVAN_POSTHOG_KEY: ${{ vars.IVAN_POSTHOG_KEY }}

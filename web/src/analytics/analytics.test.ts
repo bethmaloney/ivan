@@ -1,12 +1,5 @@
-/*
- * Tests for src/analytics/. Run with: npm test
- *
- * Two claims carry the module and both are about absence, which is what makes
- * them worth a test: with no key nothing is made, listened to or sent, and with
- * one, nothing the player typed leaves the page. The client is a fake handed to
- * Install(), so no test here loads posthog-js or opens a socket; bundle.test.ts
- * is the one that checks the library is really not in a keyless bundle.
- */
+/* Tests for src/analytics/, against a fake client: nothing here loads posthog-js
+   or opens a socket. bundle.test.ts checks the library's absence. */
 
 import { test } from 'node:test';
 import { deepStrictEqual, match, ok, strictEqual } from 'node:assert';
@@ -202,10 +195,8 @@ test('a new game, a death, a loaded game and a quit are read off the playlist', 
   ok(World_.Sent.every((Each) => Each.Props['build'] === 'v059-test'));
 });
 
-/* The paths and flags a browser session actually produced: the Continue menu
-   reads each .sav for its header, a save writes .tmp files, and only a load
-   opens the world map to read. A save made on the world map resumes with
-   mainmenu.mid still playing, which is why the playlist alone misses it. */
+/* Paths and flags as a browser session produced them. Only a load opens the
+   world map to read; the Continue menu reads .sav headers and a save writes .tmp. */
 
 test('a save loaded on the world map is a game started, and the menu listing is not', () => {
   const World_ = Page({ Key: 'phc_test' });

@@ -1,15 +1,5 @@
-/*
- * The only module that imports posthog-js. build.mjs resolves it to absent.ts
- * when IVAN_POSTHOG_KEY is empty, which is what keeps the library out of a
- * keyless bundle -- esbuild cannot drop it as dead code, because the package
- * does not declare itself free of side effects.
- *
- * The slim, no-external build plus the one extension asked for below: no
- * session recorder, surveys, toolbar or autocapture compiled in, and no code
- * path that fetches them from PostHog's CDN afterwards. Every option below that turns a feature off is therefore
- * belt and braces, kept because the next person to change the import should
- * not get a recorder by accident.
- */
+/* The only import of posthog-js; build.mjs resolves this file to absent.ts when
+   there is no key. Slim, no-external build: web/README.md says what that omits. */
 
 import { posthog } from 'posthog-js/dist/module.slim.no-external.js';
 import { ErrorTrackingExtensions } from 'posthog-js/dist/extension-bundles.js';
@@ -43,10 +33,8 @@ export function Make(Key: string, Host: string): Client | null {
 
     capture_exceptions: false,
 
-    /* The slim build has captureException() and nothing behind it: without
-       this the call returns undefined and sends nothing, silently. Only the
-       forwarding half -- exceptionObserver is the autocapture this does not
-       want. 214KB minified with it, against 452KB for the default build. */
+    /* The slim build's captureException() silently sends nothing without this.
+       Forwarding only: exceptionObserver is the autocapture this does not want. */
 
     __extensionClasses: { exceptions: ErrorTrackingExtensions.exceptions }
   }, 'ivan');
