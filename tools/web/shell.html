@@ -302,6 +302,43 @@ button:hover {
   image-rendering: crisp-edges;
 }
 
+.game-modal {
+  box-sizing: border-box;
+  width: min(50rem, 92vw);
+  height: min(42rem, 86dvh);
+  padding: clamp(.75rem, 3vw, 1.5rem);
+  border: 1px solid var(--char);
+  color: #eee1cb;
+  background: #16110d;
+  font: 500 1rem / 1.45 'Spectral', Georgia, serif;
+}
+.game-modal[open], .game-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: .65rem;
+}
+.game-modal::backdrop { background: rgb(0 0 0 / .72); }
+.game-modal header { display: flex; justify-content: space-between; gap: 1rem; align-items: center; }
+.game-modal h2 { margin: 0; font-size: 1.5rem; }
+.game-modal button, .game-modal input { font: inherit; padding: .2rem .65rem; }
+.game-modal-body { min-height: 0; flex: 1; }
+.game-modal input { align-self: start; max-width: 100%; }
+.history-rows {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: .4rem .7rem;
+  border: 1px solid var(--char);
+  background: #0c0907;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  touch-action: pan-y;
+}
+.history-rows .message-clock { font-size: .85em; color: #d7b587; }
+.history-hint { margin: 0; color: #cfbaa0; font-size: .875rem; }
+
 /* ---- loading ----------------------------------------------------------- */
 
 .veil, .fault {
@@ -445,6 +482,10 @@ button:hover {
     <div class="message-log" id="message-log" role="log" aria-label="Game messages" aria-live="off" hidden></div>
     <div class="player-stats" id="player-stats" role="region" aria-label="Player stats" hidden></div>
     <div class="player-name" id="player-name" hidden><span></span></div>
+    <dialog id="game-modal" class="game-modal" aria-labelledby="game-modal-title">
+      <header><h2 id="game-modal-title"></h2><button type="button">Close</button></header>
+      <div id="game-modal-body" class="game-modal-body"></div>
+    </dialog>
 
     <div class="veil" id="veil">
       <p class="status" id="status">Loading</p>
@@ -696,12 +737,13 @@ button:hover {
 <!--
   The page's own JavaScript (web/), bundled by web/build.mjs and placed here by
   Main/CMakeLists.txt. Before {{{ SCRIPT }}} and after the Module literal above,
-  and both halves of that matter: the bundle assigns the globals an EM_JS body
+  and both halves of that matter: the page bundles assign the globals an EM_JS body
   looks up, so they have to exist before ivan.js runs, and it needs the Module
   object to already be there to hang the saves' preRun hook on.
 
-  Not deferred and not a module, for the same reason.
+  The browser-surface bundle exposes its installer before the core calls it.
 -->
+<script src="ivan-ui.js"></script>
 <script src="ivan-page.js"></script>
 
 {{{ SCRIPT }}}

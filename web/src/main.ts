@@ -17,7 +17,6 @@ import * as Saves from './saves/saves.ts';
 import * as PlayerHUD from './ui/player-hud.ts';
 import * as Input from './input/input.ts';
 import * as MapCompare from './mapcompare/compare.ts';
-import * as MessageLog from './ui/message-log.ts';
 import * as MapView from './mapcompare/start.ts';
 import * as Analytics from './analytics/analytics.ts';
 import { Make as MakeAnalyticsClient } from './analytics/client.ts';
@@ -90,10 +89,11 @@ globalThis.ivanPlayerHUD = PlayerHUD.Install();
 
 globalThis.ivanInput = Input.Api;
 
-if(Input.Install())
+if(Input.Install()) {
   Loaded.push('input');
+  globalThis.ivanUI?.Install(Input.CaptureModalInput, Input.ReleaseModalInput);
+}
 
-globalThis.ivanMessageLog = MessageLog.Install();
 const Probe = globalThis.ivanMapCompare = MapCompare.Install();
 globalThis.ivanMapView = MapView.Start(View => {
   globalThis.ivanMapView = View;

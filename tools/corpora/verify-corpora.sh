@@ -107,8 +107,15 @@ if sh "$HERE/messages/replay.sh" "$WORK/messages"; then
   else
     FAILED=1
   fi
+  if [ "$UPDATE" -eq 1 ]; then
+    cp "$WORK/messages/history.jsonl" "$HERE/messages/log.history.jsonl"
+  elif diff -u "$HERE/messages/log.history.jsonl" "$WORK/messages/history.jsonl"; then
+    echo "message history: matches semantic golden"
+  else
+    FAILED=1
+  fi
 else
-  echo "message log: replay failed" >&2
+  echo "message log and history: replay failed" >&2
   FAILED=1
 fi
 

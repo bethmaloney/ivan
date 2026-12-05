@@ -16,7 +16,7 @@ nvm use              # in the repo; reads .nvmrc
 cd web
 npm ci
 npm run check        # typecheck + lint + tests. No browser, 9.8s
-npm run build        # -> dist/ivan-page.js and the optional ivan-map-view.mjs
+npm run build        # -> dist/ivan-page.js, dist/ivan-ui.js and the optional ivan-map-view.mjs
 npm run e2e          # the browser suite. Needs an assembled ../dist (below)
 ```
 

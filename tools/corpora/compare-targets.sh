@@ -120,8 +120,8 @@ done
 
 if IVAN_BIN=$A sh "$HERE/messages/replay.sh" "$WORK/messages/a" && \
    IVAN_BIN=$B sh "$HERE/messages/replay.sh" "$WORK/messages/b" && \
-   diff -u "$WORK/messages/a/messages.jsonl" "$WORK/messages/b/messages.jsonl"; then
-  echo "message log: semantic traces agree"
+   diff -u "$WORK/messages/a/surfaces.jsonl" "$WORK/messages/b/surfaces.jsonl"; then
+  echo "message log and history: semantic traces agree"
 else
   FAILED=1
 fi

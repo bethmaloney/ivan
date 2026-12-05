@@ -60,6 +60,10 @@ export const Bridges: Record<string, Bridge> = {
   ivanMapView: {
     source: 'FeLib/Source/mapcompare.cpp',
     methods: ['tracking', 'profile', 'present']
+  },
+  ivanModal: {
+    source: 'Main/Source/browsermodal.cpp',
+    methods: ['open', 'takeResult']
   }
 };
 

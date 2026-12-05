@@ -67,7 +67,7 @@ test('the passive log wraps, folds repeats, fades old rows, and scrolls eight ro
   await expect(Last).toContainText('World seed not currently available.');
 });
 
-test('legacy history, menu, and prompt cover the DOM log until play resumes', async ({ page }) => {
+test('legacy menu and prompt cover the DOM log until play resumes', async ({ page }) => {
   await Boot(page, Query);
   await Press(page, Start);
   const Log = page.getByRole('log', { includeHidden: true });
@@ -75,7 +75,6 @@ test('legacy history, menu, and prompt cover the DOM log until play resumes', as
   await expect(Last).toContainText('There is a granite stairway upwards here.');
 
   for(const [Open, Text, Close] of [
-    ['Shift+KeyM', 'Message history', 'Escape'],
     ['Shift+Slash', 'Page 1/2', 'Escape'],
     ['Shift+KeyQ', 'Really quit? [y/N]', 'KeyN']
   ] as const) {

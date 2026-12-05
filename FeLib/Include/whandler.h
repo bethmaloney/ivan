@@ -52,6 +52,9 @@ class globalwindowhandler
   static uint PollEvents(SDL_Event* pEvent = NULL);
   static uint UpdateMouse();
   static int GetKey(truth = true);
+#ifdef IVAN_WASM_BROWSER
+  static void DiscardBufferedInput();
+#endif
   static int ReadKey();
   static truth WaitForKeyEvent(uint Key);
   static truth WaitForKeyDown(){return WaitForKeyEvent(SDL_KEYDOWN);}
