@@ -75,6 +75,12 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build -j"$(nproc)"
 
+      - name: Check native launch guidance
+        run: |
+          guidance=$(timeout 5s build/Main/ivan)
+          grep -F 'https://playivan.pages.dev/' <<< "$guidance"
+          grep -F -- '--headless --replay' <<< "$guidance"
+
       - name: Replay the corpora
         run: tools/corpora/verify-corpora.sh
 

@@ -3,18 +3,18 @@
 """Split each Music/*.mid into the stems the intensity system implies.
 
 The browser build does not synthesize MIDI (docs/port-log.md §9.8). It plays
-pre-rendered audio, and the only reason that can reproduce what the native
-build does is that IVAN's adaptive music turns out to be a three-way split
-and nothing more.
+pre-rendered audio that reproduces the retired native MIDI player's three-way
+adaptive mix. See `git show 1ab7d5b:audio/audio.cpp` and
+`git show 1ab7d5b:audio/midiplayback.cpp` for the original implementation.
 
-`audio::SendVolumeMessage` (audio.cpp:265) is the *only* source of channel
+`audio::SendVolumeMessage` was the *only* source of channel
 volume during playback: `MPB_PB_NO_VOL` makes the playback engine drop the
-file's own CC7 events (midiplayback.cpp:792), so whatever automation the
+file's own CC7 events, so whatever automation the
 composer wrote there is never heard. What is heard is
 
     CC7[ch] = (IntensityVolume[ch] * MasterVolume) / 127
 
-and `IntensityVolume` comes from two constant tables (audio.cpp:84-89):
+and `IntensityVolume` comes from two constant tables:
 
     InitialIntensityVolume  = 127 for channels 0..10,  0 for 11..15
     DeltaVolumePerIntensity =   0 for 0-4 and 9,      -1 for 5-8 and 10,

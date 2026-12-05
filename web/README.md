@@ -272,14 +272,13 @@ ignore `?sfxgain` and `bus()` and nothing else would notice.
 
 The same split as sfx, one level up: the module says what should be playing, this
 plays it. Nothing here synthesizes MIDI — the `.mid` are never fetched by the
-page. They are rendered ahead of time into OGG stems, which is what lets the
-browser build drop RtMidi, the MIDI parser and the playback engine.
+page. They are rendered ahead of time into OGG stems. RtMidi, the MIDI
+parser and the playback engine are no longer part of the fork.
 `docs/port-log.md` §9.8 has the design argument.
 
 The playlist is the game's. `dungeon::PrepareMusic` builds it from the level
-scripts and `audio.cpp` keeps it, exactly as on the native build; what crosses is
-that list, plus the master volume and the intensity the game recomputes every
-turn:
+scripts and the WASM `audio.cpp` keeps it. What crosses is that list, plus the
+master volume and the intensity the game recomputes every turn:
 
 ```
 dungeon::PrepareMusic          [C++]  playlist for this level

@@ -62,6 +62,16 @@ void SkipGameScript(inputfile* pSaveFile){
 
 int main(int argc, char** argv)
 {
+#ifndef __EMSCRIPTEN__
+  if(argc == 1)
+  {
+    std::cout << "Play IVAN in your browser at https://playivan.pages.dev/.\n"
+                 "This native build is for development tools. Use --headless --replay FILE"
+                 " or see --help.\n";
+    return 0;
+  }
+#endif
+
 #ifdef BACKTRACE
   signal(SIGABRT, CrashHandler);
   signal(SIGBUS, CrashHandler);

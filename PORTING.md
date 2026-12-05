@@ -59,9 +59,9 @@ on seam 1. The browser build has never been compared against a golden and is not
 |---|---|
 | sound effects (§9.7), music (§9.8), the harness (§9.6), saves (§9.10), the keyboard (§11) | graphics (native groundwork only, §10), the pointer, the UI |
 
-`audio/` — RtMidi, the MIDI parser, the playback engine, ~4,700 lines — is no longer compiled for
-Emscripten at all. `tools/web/` holds `shell.html`, the build tooling (`dist.py`, `serve.py`) and the
-landing page; **there is no JavaScript in it and no `--pre-js` in the build**.
+`audio/` retains the playlist bridge to the page, not the native MIDI engine. `tools/web/` holds
+`shell.html`, the build tooling (`dist.py`, `serve.py`) and the landing page; **there is no
+JavaScript in it and no `--pre-js` in the build**.
 
 What is left to cross is not a file move: SDL surfaces, an SDL event loop and a C++ menu system, so
 each is a rewrite against a browser API. The golden traces still cover all three — which is the
@@ -217,6 +217,30 @@ Three targets, three build directories, all needing `-DWIZARD=ON -DPORTABLE_BUIL
 
 Use a **separate directory** for each. `build-wasm` is the oracle and the two WASM hosts do not share
 a configuration.
+
+### Desktop retirement
+
+The browser is this fork's only supported interactive game. Running native `ivan` with no arguments
+prints the browser URL and headless replay guidance instead of starting the game. Explicit CLI
+entry points (`--help`, `--version`, `--defgen`, `--defval`, replays, recordings and captures) are unchanged.
+The native executable is the reference for debugging and the harness. Node/WASM is the other half
+of the parity check, not a replacement for native debugging.
+
+The first deletion is native MIDI playback: RtMidi, the parser and the playback thread are gone.
+The old headless path skipped the sound-effect device, but still attempted to open a MIDI
+sequencer. Native now reports no music device and never attempts to open one. The C++ music calls,
+level playlists, MIDI source assets, config format and browser Web Audio bridge are retained.
+The native SDL_mixer sound-effect path remains separate.
+
+The remaining deletion order depends on what the reference builds still use:
+
+| Candidate | Remove only when |
+|---|---|
+| Native SDL_mixer playback | Keep the C++ sound pattern selection and browser bridge; prove the native build without the mixer, unchanged corpora/parity, and audible effects in the assembled browser. |
+| Native controller and window/input paths | Coordinate with the pointer port and renderer comparison. Move `tools/play` off its dummy SDL window and check its replay, text and PNG outputs; keep recorded input and verify headless debugging without a display. |
+| Shared software renderer or SDL on the browser target | Keep the reference double buffer and frame oracle until state/draw comparisons and browser validation can cover the new renderer. Keep the native/Node parity builds independently of what the browser no longer links. |
+
+### Dependencies
 
 Native dependencies: `libsdl2-dev libsdl2-mixer-dev libpng-dev`, all three required — without
 SDL2_mixer the link fails. The WASM targets take SDL2 and libpng from Emscripten's ports, and not

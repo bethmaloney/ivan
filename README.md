@@ -12,10 +12,13 @@ continuation of the original IVAN by members of Attnam.com. It turns IVAN into a
 browser game: the C++ game logic is compiled to WebAssembly, and the graphics,
 sound, input and UI are being rewritten as JavaScript on the page.
 
-**The browser is the only build that ships** — play it at
-[playivan.pages.dev](https://playivan.pages.dev). The native build is still here,
-and still the reference the tests measure the WASM one against, but it is not
-released.
+**The browser is the only supported way to play** — go to
+[playivan.pages.dev](https://playivan.pages.dev).
+
+The native executable and the Node/WASM build are development tools, not desktop
+releases. Use the native build for `--headless --replay FILE`, trace and screen
+captures, or [steering a replay with `tools/play`](tools/play/README.md). See the
+[build and testing guide](PORTING.md#builds) for both reference targets.
 
 Contributing
 --------------------------
@@ -34,7 +37,7 @@ More
 
 See MANUAL for FAQ and more information about the game.
 
-See INSTALL for instructions on compiling the game.
+See INSTALL for historical upstream desktop build instructions.
 
 See LICENSING for copyright notice.
 

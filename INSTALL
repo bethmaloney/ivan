@@ -1,6 +1,11 @@
 Compiling IVAN under different systems
 --------------------------------------
 
+The browser at https://playivan.pages.dev/ is this fork's only supported
+interactive build. For the native headless and Node/WASM reference builds, see
+PORTING.md. The desktop installation notes below are retained from upstream
+and are not maintained as instructions for this fork.
+
 To build IVAN from source, you need to have the following dependencies
 installed on your system:
 
