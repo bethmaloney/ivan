@@ -1208,6 +1208,98 @@ savediff for anything that never reaches a file. A periodic structured digest �
 position, inventory IDs, level layout hash, RNG count — crossing the C API is what validates both.
 §6.4 is the class of bug it exists for: a divergence with no frame-hash divergence at all.
 
+**Built — issue #30.** §7.5a is what it is, what it cost and what it was shown to catch.
+
+#### 7.5a `state.jsonl` — a third trace, and three new goldens
+
+`--state-trace` writes one record per player turn, and one per level entered, from `game::Run`'s
+loop beside `TraceGameStep`. The player is in the clear; everything else is one FNV-1a 64 hash per
+*region* of the state, so a divergence names the region instead of merely existing:
+
+```json
+{"trace":"state","ver":1,"seed":999}
+{"turn":1703,"tick":34094,"dl":[4,1],"pos":[152,7],"rng":4757391,"grng":4757202,"hp":[28,36],"np":97713,"ap":1200,"sta":110000,"money":45,"states":0,"attr":[11,10,17,10,11,10,9,9,10,11,12],"exp":"37476107833ae7a5","body":"ba1d10db33e1b6a4","inv":[27,"c02788c88edc2c0b"],"equip":"78b14ca30a3a4818","area":[160,20],"terrain":"8fb9458f1446fd19","floor":[53,"f439cb07e06cf200"],"pop":[14,"ed9081e4dbbdded7"]}
+```
+
+| field | covers |
+|---|---|
+| `exp` | the player's seven base experiences, weapon skill levels and hits, all 32 temporary-state counters |
+| `body` | each body part: id, HP, max HP, material and volume |
+| `inv` | count, and a hash of the inventory in stack order: id, class, config, both materials and their volumes, enchantment, life expectancy |
+| `equip` | the same for each occupied equipment slot |
+| `terrain` | the layout: per square, ground and over terrain class and config, over-terrain HP, open/locked, room index. On the world map, the world terrain |
+| `floor` | count and hash of every item lying on the level, by square |
+| `pop` | count and hash of every character on the level, by square — each with all of the above, plus team |
+
+**Its own file, and §6.10d's test alone would not have put it there.** That section splits traces by
+what each survives, and by that test the digest belongs in `game.jsonl`: nothing in it is from the
+screen and it outlives the renderer. What keeps it out is the other half of the same section — a
+fact sharing a file with something on a different schedule becomes unreadable when the other thing
+moves. The game trace is the localiser, one cheap record per step, 36,710 of them on
+`autoplay-2000`; the digest walks a whole level and is taken 1,704 times. And its field list will
+grow as the corpora widen, which in `game.jsonl` would move the one file whose job is to say the game
+did not change. So it has its own `ver`, and joins back through `turn`, `tick` and `grng`.
+
+**Against issue #25's list** (player stats, position, inventory IDs, level layout hash, RNG count):
+
+- *Added: every other character on the level, and the items on its floor.* §6.4's divergence was
+  mostly in monsters, and a monster the player cannot see is exactly what a frame hash cannot.
+- *Added: every temporary-state counter, active or not.* §6.4's first mechanism was an inactive one.
+- *Dropped: the two creation counters.* `game.jsonl` already carries them per step.
+- *Left out on purpose: what the player has seen* — `LastSeen`, `Memorized`, luminance. It is the
+  nearest thing in the game state to screen-derived, and §6.10e is the history of it following the
+  camera.
+- *Not covered:* container contents, levels other than the current one, fluids, smoke and traps. It
+  is a fingerprint taken while running, not a second save format; `savediff` is still that.
+
+**What makes it the same on both targets**, each one a choice rather than a property:
+
+- Values are widened to 64 bits and hashed byte by byte, low byte first. Nothing is hashed as
+  memory, so no `sizeof`, padding byte or pointer can reach it (§7.9, §6.6).
+- Entities are named by `ClassID`, not by prototype index. The index is assigned in
+  static-initialisation order across translation units, which is the linker's to choose. The save
+  format does depend on it and the two targets do agree today; the digest just does not need to.
+- Iteration is by map coordinate and stack order.
+- Doubles go in by bit pattern, which the save files already rely on.
+
+`compare-targets.sh` reports native and WASM byte-identical on `state.jsonl` for all three corpora,
+on the first build that had it.
+
+**It does not change the game, measured.** Const getters only, and two getters added to `character`
+to keep it that way. With `--state-trace` added to `run-corpus.sh`'s pinned command line the
+existing `game.jsonl`, `frames.jsonl` and `text.log` goldens are byte-identical, eight runs each.
+The three `*.state.jsonl` files are new goldens, added deliberately and for this reason; nothing
+else moved.
+
+**Cost.** `autoplay-2000` natively, six runs each of the same binary with and without the flag:
+9.06–9.24s without, 9.42–9.51s with — 0.3s, 3%, for 1,704 level walks. `verify-corpora.sh` was
+22.5s before and 21.4s after on this 4-core machine, which is to say inside its own noise. Goldens:
+77KB, 685KB and 1.6KB, against `game.jsonl`'s 772KB, 5.4MB and 56KB.
+
+**Shown to catch what the frame hash cannot — twice, both reverted.**
+
+1. *§6.4's own mechanism.* `TemporaryStateCounter[31]` initialised to 1 instead of 0 in every
+   character. On all three corpora `game.jsonl`, `frames.jsonl`, `text.log` and `screen.png` are
+   byte-identical to the unperturbed build; `state.jsonl` differs in every record, in `exp` and
+   `pop` and nothing else. `savediff` confirms what it is: the level files DIFF.
+2. *One monster, one turn.* At turn 100, one money added to the first character on the level the
+   player cannot see (it was at 4,14). The four screen-side artifacts are again identical.
+   `state.jsonl` first differs at turn 100, in `pop` alone, for 43 records — until the population
+   count drops from 13 to 12 at turn 143, when that monster dies and takes the difference with it.
+   A difference that heals is the case a comparison of final state can never see.
+
+**Two scripts got a stronger check for free.** `compare-configs.sh` could only compare each arm's
+*final* `grng`, because the game trace is also sampled from the blit (§6.10d's second sampler) and
+its sample points move with the zoom. The digest is sampled from `game::Run` alone, so it is
+compared whole: byte-identical across all thirteen arms on all four recordings, and across
+`fuzz-visual.sh`'s six visual seeds. That is the "nothing screen-derived" claim tested rather than
+asserted, and it closes part of what §6.10a lists as invisible to a single integer.
+
+**What it does not do.** It samples from `game::Run`, so like the game trace it sees nothing before
+the first step (§7.11) — though its first record hashes the whole generated level, which says more
+about generation than 88 draws did. And it is a C++-side trace: "crossing the C API" in the
+paragraph above is still ahead, when the page has something to compare it with.
+
 ### 7.6 The `.wm` uninitialized-heap residue
 
 §6.2. Same family as §6.6, and `area::Save`'s `FlagMap` is *not* an instance — `area::area()`

@@ -66,7 +66,7 @@ for rec in "$HERE"/*.rec; do
   wait
 
   bad=0
-  for artifact in game.jsonl frames.jsonl draws.jsonl text.log screen.png screen.txt; do
+  for artifact in game.jsonl frames.jsonl draws.jsonl state.jsonl text.log screen.png screen.txt; do
     if ! cmp -s "$WORK/$name/a/$artifact" "$WORK/$name/b/$artifact"; then
       [ "$bad" -eq 0 ] && printf '\n'
       bad=1; FAILED=1

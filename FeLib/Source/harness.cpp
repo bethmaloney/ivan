@@ -62,6 +62,7 @@ static std::ofstream TraceFile;      /* the game trace */
 static std::ofstream FrameTraceFile; /* the frame trace */
 static std::ofstream DrawTraceFile;  /* the draw-list trace */
 static std::ofstream DrawListFile;   /* --draw-list, the commands themselves */
+static std::ofstream StateTraceFile; /* the state digest */
 static std::ifstream ReplayFile;
 
 static cchar* ReplayFileName = 0;
@@ -80,6 +81,10 @@ static truth FrameTracing = false;
 static harness::gamestatereader ReadGameState = 0;
 static harness::gamestate LastState;
 static truth LastStateValid = false;
+static harness::statedigestreader ReadStateDigest = 0;
+static harness::gamestate LastDigestState;
+static truth LastDigestValid = false;
+static truth StateTracing = false;
 
 static ulong SeedOverride = 0;
 static truth SeedOverrideSet = false;
@@ -110,6 +115,10 @@ cint TraceVersion = 2;
    (drawlist.cpp's Describe), which is a change neither other trace sees. */
 
 cint DrawTraceVersion = 1;
+
+/* The digest's field list can grow without moving the other traces (§7.5a). */
+
+cint StateTraceVersion = 1;
 cint LineSize = 512;
 
 /* FNV-1a, 64 bits. Not 32: over a corpus of the size a differential run
@@ -372,6 +381,23 @@ static void OpenTrace(cchar* Name)
   TraceFile.flush();
 }
 
+static void OpenStateTrace(cchar* Name)
+{
+  StateTraceFile.open(Name);
+
+  if(!StateTraceFile.is_open())
+    Fail(festring("cannot open state trace file ") << Name << " for writing");
+
+  StateTracing = true;
+
+  char Buf[192];
+  snprintf(Buf, sizeof(Buf),
+           "{\"trace\":\"state\",\"ver\":%d,\"seed\":%lu}\n",
+           StateTraceVersion, SeedOverride);
+  StateTraceFile << Buf;
+  StateTraceFile.flush();
+}
+
 static void OpenFrameTrace(cchar* Name)
 {
   FrameTraceFile.open(Name);
@@ -429,6 +455,7 @@ void harness::ParseArgs(int argc, char** argv)
   cchar* FrameTraceName = 0;
   cchar* DrawTraceName = 0;
   cchar* DrawListName = 0;
+  cchar* StateTraceName = 0;
   cchar* TextName = 0;
 
   for(int c = 1; c < argc; ++c)
@@ -447,6 +474,8 @@ void harness::ParseArgs(int argc, char** argv)
       DrawTraceName = NextArg(argc, argv, c);
     else if(Arg == "--draw-list")
       DrawListName = NextArg(argc, argv, c);
+    else if(Arg == "--state-trace")
+      StateTraceName = NextArg(argc, argv, c);
     else if(Arg == "--shot")
       ShotName = NextArg(argc, argv, c);
     else if(Arg == "--shot-dir")
@@ -494,7 +523,7 @@ void harness::ParseArgs(int argc, char** argv)
     }
   }
 
-  if(!RecordName && !ReplayName && !TraceName && !FrameTraceName
+  if(!RecordName && !ReplayName && !TraceName && !FrameTraceName && !StateTraceName
      && !DrawTraceName && !DrawListName && !SeedOverrideSet && !ShotName && !ShotDirName && !TextName)
     return;
 
@@ -511,9 +540,15 @@ void harness::ParseArgs(int argc, char** argv)
   RejectSameFile("--replay", ReplayName, "--frame-trace", FrameTraceName);
   RejectSameFile("--trace", TraceName, "--frame-trace", FrameTraceName);
   RejectSameFile("--frame-trace", FrameTraceName, "--text", TextName);
+  RejectSameFile("--record", RecordName, "--state-trace", StateTraceName);
+  RejectSameFile("--replay", ReplayName, "--state-trace", StateTraceName);
+  RejectSameFile("--trace", TraceName, "--state-trace", StateTraceName);
+  RejectSameFile("--frame-trace", FrameTraceName, "--state-trace", StateTraceName);
+  RejectSameFile("--state-trace", StateTraceName, "--text", TextName);
 
   cchar* const Other[][2] = { { "--record", RecordName }, { "--replay", ReplayName },
                               { "--trace", TraceName }, { "--frame-trace", FrameTraceName },
+                              { "--state-trace", StateTraceName },
                               { "--text", TextName }, { "--draw-list", DrawListName } };
 
   for(size_t c = 0; c < sizeof(Other) / sizeof(*Other); ++c)
@@ -542,6 +577,8 @@ void harness::ParseArgs(int argc, char** argv)
     RejectSameFile("--shot sidecar", Sidecar.c_str(), "--trace", TraceName);
     RejectSameFile("--shot sidecar", Sidecar.c_str(), "--frame-trace",
                    FrameTraceName);
+    RejectSameFile("--shot sidecar", Sidecar.c_str(), "--state-trace",
+                   StateTraceName);
     RejectSameFile("--shot sidecar", Sidecar.c_str(), "--text", TextName);
     RejectSameFile("--shot sidecar", Sidecar.c_str(), "--draw-trace", DrawTraceName);
     RejectSameFile("--shot sidecar", Sidecar.c_str(), "--draw-list", DrawListName);
@@ -581,6 +618,8 @@ void harness::ParseArgs(int argc, char** argv)
 
   if(DrawListName)
     OpenDrawList(DrawListName);
+  if(StateTraceName)
+    OpenStateTrace(StateTraceName);
 
   if(TextName)
     OpenTextLog(TextName);
@@ -663,6 +702,11 @@ void harness::Shutdown()
 
   if(DrawListFile.is_open())
     DrawListFile.close();
+  if(StateTraceFile.is_open())
+  {
+    StateTraceFile.flush();
+    StateTraceFile.close();
+  }
 
   if(ReplayFile.is_open())
     ReplayFile.close();
@@ -1451,6 +1495,84 @@ void harness::TraceGameStep()
            RandCount, GameRandCount, NestedBrackets, SeedDepth);
   TraceFile << Buf;
   TraceFile.flush();
+}
+
+void harness::statehash::AddDouble(double Value)
+{
+  long long Bits;
+  memcpy(&Bits, &Value, sizeof Bits);
+  Add(Bits);
+}
+
+void harness::statehash::AddString(cchar* String)
+{
+  /* Length first, so "ab","c" and "a","bc" are different streams. */
+  culong Length = String ? strlen(String) : 0;
+  Add(Length);
+
+  for(ulong c = 0; c < Length; ++c)
+    Add(uchar(String[c]));
+}
+
+void harness::SetStateDigestReader(statedigestreader Reader)
+{
+  ReadStateDigest = Reader;
+}
+
+void harness::TraceStateDigest()
+{
+  if(!StateTracing || !ReadGameState || !ReadStateDigest)
+    return;
+
+  gamestate State;
+
+  if(!ReadGameState(State))
+    return;
+
+  /* Once per player turn and once per level entered. Walking the level is the
+     expensive half of a record, and the game trace already localises within a turn. */
+
+  if(LastDigestValid && State.Turn == LastDigestState.Turn
+     && State.Dungeon == LastDigestState.Dungeon
+     && State.Level == LastDigestState.Level)
+    return;
+
+  LastDigestState = State;
+  LastDigestValid = true;
+
+  statedigest Digest;
+
+  if(!ReadStateDigest(Digest))
+    return;
+
+  /* turn, tick and grng are the join keys into game.jsonl; none is from a frame. */
+
+  char Buf[1024];
+  int N = snprintf(Buf, sizeof(Buf),
+                   "{\"turn\":%ld,\"tick\":%lu,\"dl\":[%d,%d],\"pos\":[%d,%d],"
+                   "\"rng\":%lu,\"grng\":%lu,"
+                   "\"hp\":[%d,%d],\"np\":%lld,\"ap\":%lld,\"sta\":%d,"
+                   "\"money\":%lld,\"states\":%lld,\"attr\":[",
+                   State.Turn, State.Tick, State.Dungeon, State.Level,
+                   State.PlayerX, State.PlayerY, RandCount, GameRandCount,
+                   Digest.HP, Digest.MaxHP, Digest.NP, Digest.AP, Digest.Stamina,
+                   Digest.Money, Digest.States);
+
+  for(int c = 0; c < Digest.Attributes && c < StateDigestAttributes; ++c)
+    N += snprintf(Buf + N, sizeof(Buf) - N, c ? ",%d" : "%d", Digest.Attribute[c]);
+
+  snprintf(Buf + N, sizeof(Buf) - N,
+           "],\"exp\":\"%016llx\",\"body\":\"%016llx\","
+           "\"inv\":[%d,\"%016llx\"],\"equip\":\"%016llx\","
+           "\"area\":[%d,%d],\"terrain\":\"%016llx\","
+           "\"floor\":[%d,\"%016llx\"],\"pop\":[%d,\"%016llx\"]}\n",
+           Digest.Experience.Get(), Digest.Body.Get(),
+           Digest.Items, Digest.Inventory.Get(), Digest.Equipment.Get(),
+           Digest.AreaX, Digest.AreaY, Digest.Terrain.Get(),
+           Digest.FloorItems, Digest.Floor.Get(),
+           Digest.Characters, Digest.Population.Get());
+  StateTraceFile << Buf;
+  StateTraceFile.flush();
 }
 
 truth harness::HasSeedOverride() { return SeedOverrideSet; }

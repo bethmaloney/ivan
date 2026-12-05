@@ -31,7 +31,8 @@ none can be tested.
    hashes. This validates the *toolchain*: Emscripten, libm, float behaviour, struct layout.
 2. **State-stream equality**, once the page takes over rendering. Pixels will legitimately differ
    then — that is the point of the rewrite — and the golden master becomes the state crossing the C
-   API. `docs/port-log.md` §7.5.
+   API. `docs/port-log.md` §7.5. The digest that will be compared exists and has goldens
+   (`state.jsonl`, §7.5a); nothing on the page reads it yet.
 
 Seam 1 is where the work is. Pixel comparison validates the *port*; state comparison validates the
 *rewrite*. You need both, in that order.
@@ -122,8 +123,8 @@ generate. Native-vs-WASM is unblocked *for the reached paths* and unproven elsew
 - **Every run above uses one window size and one zoom.** `run-corpus.sh` pins the configuration,
   which is what makes the comparisons mean anything and is also why the player's `DungeonGfxScale`
   sat in the game's random stream unnoticed for the whole port (§6.10). `compare-configs.sh` varies
-  both axes on four recordings and compares one integer each; §6.10a is the list of what it still
-  cannot see. Its window axis used to stop at width 1024, where the backdrop started deciding the
+  both axes on four recordings and compares one integer each, plus the whole state digest since
+  §7.5a; §6.10a is the list of what it still cannot see. Its window axis used to stop at width 1024, where the backdrop started deciding the
   character you roll; §7.12 fixed that and the sweep now runs to 2560x1440.
 
 ## Builds
@@ -299,6 +300,9 @@ longer corpora were generated.
 --draw-list [file]    Write every draw command as a line of text -- the op, the
                       tile it names, where it lands. Tens of megabytes; it is
                       what compare-targets.sh reads when the hashes differ.
+--state-trace [file]  Write the state digest: one record per player turn, with the
+                      player's stats and a hash per region of the game state
+                      (§7.5a). Nothing in it is from the screen either.
 --seed     [number]   Pin the RNG seed. Continuing a saved game ignores this
                       (the seed is stored in the save).
 --visual-seed [n|random]
@@ -348,6 +352,8 @@ namespace harness
   void TraceGameStep();            // game::Run's loop, and TraceFrame
   void TraceFrame();               // BlitDBToScreen
   void SetGameStateReader(gamestatereader);
+  void TraceStateDigest();         // game::Run's loop, once per player turn
+  void SetStateDigestReader(statedigestreader);
 
   inline truth IsCapturingText();
   void RecordText(const void* Target, int X, int Y, int Color, cchar*);
@@ -414,8 +420,8 @@ whole table.
 
 ### Trace format
 
-Three files, and **which one a fact belongs in is the question worth getting right** (§6.10d). The game
-trace outlives the renderer; the frame trace is replaced by whatever draws the game next; the draw
+Four files, and **which one a fact belongs in is the question worth getting right** (§6.10d). The game
+trace and the state digest outlive the renderer; the frame trace is replaced by whatever draws the game next; the draw
 trace is presentation that outlives the renderer anyway, because the list it hashes is what the next
 renderer is handed (§10.7).
 
@@ -458,6 +464,21 @@ with it you get something close to a stack trace. Sampling per game step rather 
 it sharper and the goldens larger: `autoplay-2000` went from 2,759 records to 49,152, 273KB to
 6.9MB, 64KB to 746KB gzipped. That is the price of localising a divergence to a game step, and the
 trigger is one function (`SameState`, `harness.cpp`) if it ever needs paying back.
+
+**The state digest is what the game *is*, where the game trace is when it moved** (§7.5a).
+`--state-trace` writes one record per player turn and per level entered, from the same loop:
+
+```json
+{"trace":"state","ver":1,"seed":999}
+{"turn":0,"tick":0,"dl":[0,0],"pos":[20,25],"rng":35502,"grng":35502,"hp":[37,37],"np":100000,"ap":0,"sta":100000,"money":45,"states":0,"attr":[10,10,10,10,11,10,9,9,10,11,10],"exp":"44c91b731a603cf4","body":"faab89d8292b21f6","inv":[1,"b2984bfcaaa5fa63"],"equip":"cbf29ce484222325","area":[49,49],"terrain":"468a146d94113374","floor":[0,"cbf29ce484222325"],"pop":[1,"f7b6e9cea05595d9"]}
+```
+
+The player is in the clear and the rest is a hash per region — `exp`, `body`, `inv`, `equip` for the
+player, `terrain`, `floor` and `pop` for the level and everything on it — so the first differing
+record names a turn and a region. It is a separate file because it is sampled 20× less often than
+the game trace and its field list will grow; `turn`, `tick` and `grng` join the two. **This is the
+trace that catches a divergence nothing draws**: a planted change to a monster the player cannot see
+moves it and leaves `game.jsonl`, `frames.jsonl`, the text log and the screenshot byte-identical.
 
 `grng`, `nest` and `depth` are the draw-attribution fields of §6.5a. Both count the **game**
 generator only: presentation draws are `visualrand`'s and reach neither (§6.10c). `rng` counts every
