@@ -1,8 +1,8 @@
 /*
  * The C++ -> page bridge contract. Run with: npm test
  *
- * Parses the EM_JS blocks out of the game's own sources and checks them against
- * contract.ts beside it. Parsed rather than trusted, for the same reason
+ * Parses the EM_JS and EM_ASYNC_JS blocks out of the game's sources and checks
+ * them against contract.ts beside it. Parsed rather than trusted, for the same reason
  * dist.py parses SoundEffects.cfg instead of globbing Sound/: a declaration
  * checked against itself would agree with itself and prove nothing.
  *
@@ -59,7 +59,7 @@ interface Call {
   source: string;
 }
 
-/* An EM_JS body is brace-balanced JavaScript, so the block is taken by counting
+/* A bridge body is brace-balanced JavaScript, so the block is taken by counting
    braces from the macro's opening one rather than by a regex that would stop at
    the first `}` inside an if. */
 
@@ -86,7 +86,7 @@ function CallsIn(Path: string): Call[] {
   const Source = relative(Repo, Path).replaceAll('\\', '/');
   const Found: Call[] = [];
 
-  for(const Macro of Text.matchAll(/\bEM_JS\s*\(/g)) {
+  for(const Macro of Text.matchAll(/\bEM_(?:ASYNC_)?JS\s*\(/g)) {
     const Body = Block(Text, Macro.index);
 
     /* Every bridge in the tree opens the same way: take the global, bail if the

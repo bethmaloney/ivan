@@ -533,5 +533,6 @@ inline inputfile& LoadArray(inputfile& SaveFile,
 }
 
 festring GetUserDataDir();
+void FlushUserDataBeforeExit();
         
 #endif
