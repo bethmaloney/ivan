@@ -5,7 +5,7 @@
  */
 
 import { test } from 'node:test';
-import { ok } from 'node:assert';
+import { match, ok } from 'node:assert';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -49,7 +49,7 @@ test('a bundle built with a key contains it, the host and the library', () => {
                         IVAN_POSTHOG_HOST: 'https://ph.example' });
 
   ok(Text.includes('phc_bundle_test'));
-  ok(Text.includes('https://ph.example'));
+  match(Text, /["']https:\/\/ph\.example["']/);
 
   for(const Mark of Marks)
     ok(Text.includes(Mark), Mark + ' is missing from a keyed bundle');
