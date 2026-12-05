@@ -1,0 +1,112 @@
+/*
+ * Tests for src/input/input.ts. Run with: npm test
+ *
+ * The queue and the four state bits, which is everything the game reads. The
+ * listeners are the browser's to test (e2e/input.spec.ts).
+ */
+
+import { test, beforeEach } from 'node:test';
+import { deepStrictEqual, strictEqual } from 'node:assert';
+import { Api, Blurred, Down, EscapeHeld, KeyDownSeen, LastWasKeyUp, Released, Reset } from './input.ts';
+import { Ctrl, Key } from './keys.ts';
+
+beforeEach(Reset);
+
+function Drain(): number[] {
+  const Got: number[] = [];
+
+  for(let Each = Api.next(); Each; Each = Api.next())
+    Got.push(Each);
+
+  return Got;
+}
+
+test('keys come out in the order they went in', () => {
+  Down({ key: 'Enter', code: 'Enter' });
+  Down({ key: 'ArrowLeft', code: 'ArrowLeft' });
+  Down({ key: '>', code: 'Period', shiftKey: true });
+
+  strictEqual(Api.pending(), 3);
+  deepStrictEqual(Drain(), [Key.Enter, Key.Left, 62]);
+  strictEqual(Api.next(), 0);
+});
+
+test('a key is the game\'s exactly when it was queued or acted on', () => {
+  strictEqual(Down({ key: 'ArrowUp', code: 'ArrowUp' }), 'key');
+  strictEqual(Down({ key: 'f', code: 'KeyF', ctrlKey: true }), 'key');
+  strictEqual(Down({ key: 'Enter', code: 'Enter', altKey: true }), 'fullscreen');
+  strictEqual(Down({ key: 'r', code: 'KeyR', ctrlKey: true }), null);
+  strictEqual(Down({ key: 'F5', code: 'F5' }), null);
+  strictEqual(Down({ key: 'Shift', code: 'ShiftLeft', shiftKey: true }), null);
+
+  deepStrictEqual(Drain(), [Key.Up, Ctrl | 0x66]);
+});
+
+/* The game does not ask whether a keydown is a repeat, so neither does this:
+   a held arrow is that arrow again each time the browser says so. */
+
+test('a held key repeats', () => {
+  for(let Count = 0; Count < 5; Count++)
+    Down({ key: 'ArrowDown', code: 'ArrowDown' });
+
+  deepStrictEqual(Drain(), new Array(5).fill(Key.Down));
+});
+
+test('but not without limit into a game that is not reading', () => {
+  for(let Count = 0; Count < 1000; Count++)
+    Down({ key: 'ArrowDown', code: 'ArrowDown' });
+
+  strictEqual(Api.pending(), 64);
+});
+
+test('a keydown is seen until the queue is next found empty', () => {
+  strictEqual(Api.state() & KeyDownSeen, 0);
+
+  Down({ key: 'Shift', code: 'ShiftLeft', shiftKey: true });
+  strictEqual(Api.state() & KeyDownSeen, KeyDownSeen);
+
+  Down({ key: 'a', code: 'KeyA' });
+  Api.next();
+  strictEqual(Api.state() & KeyDownSeen, KeyDownSeen);
+
+  Api.next();
+  strictEqual(Api.state() & KeyDownSeen, 0);
+});
+
+test('reads of the state are counted', () => {
+  const Before = Api.asked();
+
+  Api.state();
+  Api.next();
+
+  strictEqual(Api.asked(), Before + 1);
+});
+
+test('Escape is held from its keydown to its keyup', () => {
+  Down({ key: 'Escape', code: 'Escape' });
+  strictEqual(Api.state() & EscapeHeld, EscapeHeld);
+
+  Released({ code: 'KeyA' });
+  strictEqual(Api.state() & EscapeHeld, EscapeHeld);
+
+  Released({ code: 'Escape' });
+  strictEqual(Api.state() & EscapeHeld, 0);
+});
+
+test('or until focus leaves, taking the keyup with it', () => {
+  Down({ key: 'Escape', code: 'Escape' });
+  Blurred();
+
+  strictEqual(Api.state() & EscapeHeld, 0);
+});
+
+test('the last event was a keyup until the next keydown', () => {
+  Down({ key: 'a', code: 'KeyA' });
+  strictEqual(Api.state() & LastWasKeyUp, 0);
+
+  Released({ code: 'KeyA' });
+  strictEqual(Api.state() & LastWasKeyUp, LastWasKeyUp);
+
+  Down({ key: 'b', code: 'KeyB' });
+  strictEqual(Api.state() & LastWasKeyUp, 0);
+});

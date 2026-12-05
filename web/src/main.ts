@@ -14,6 +14,7 @@ import * as Sfx from './audio/sfx.ts';
 import * as Music from './audio/music.ts';
 import * as Harness from './harness/report.ts';
 import * as Saves from './saves/saves.ts';
+import * as Input from './input/input.ts';
 import * as Analytics from './analytics/analytics.ts';
 import { Make as MakeAnalyticsClient } from './analytics/client.ts';
 
@@ -77,6 +78,14 @@ Loaded.push('harness');
 globalThis.ivanSaves = Saves.Api;
 Saves.Install();
 Loaded.push('saves');
+
+/* Has no off switch: with it gone the game has no keyboard at all, since SDL's
+   key events are ignored on this target whatever the page does. */
+
+globalThis.ivanInput = Input.Api;
+
+if(Input.Install())
+  Loaded.push('input');
 
 /* Off by default, unlike every module above: in the list only when the bundle
    was built with IVAN_POSTHOG_KEY. */

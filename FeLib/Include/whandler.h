@@ -103,6 +103,9 @@ class globalwindowhandler
   static int ChkCtrlKey(SDL_Event* Event);
   static void ProcessMessage(SDL_Event*);
   static void ProcessKeyDownMessage(SDL_Event* Event);
+#ifdef IVAN_WASM_BROWSER
+  static void ProcessPageKey(int Code);
+#endif
   static std::vector<int> KeyBuffer;
   static truth (*QuitMessageHandler)();
   static bool (*FunctionKeyHandler)(SDL_Keycode);

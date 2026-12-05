@@ -27,6 +27,14 @@ export const Bridges: Record<string, Bridge> = {
   ivanMusic: {
     source: 'audio/audio.cpp',
     methods: ['setPlaylist', 'setPlaying', 'setVolume', 'setIntensity', 'currentIndex']
+  },
+
+  /* The one bridge the game reads from rather than talks to. Still wasm calling
+     the page: the page never calls in. */
+
+  ivanInput: {
+    source: 'FeLib/Source/whandler.cpp',
+    methods: ['next', 'state']
   }
 };
 

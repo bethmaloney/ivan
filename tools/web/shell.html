@@ -500,30 +500,22 @@ button:hover {
     Notice.hidden = false;
   });
 
-  /* ---- keys ------------------------------------------------------------
-     A roguelike is played with the arrow and numpad keys, and those scroll the
-     page by default. Only the scrolling keys are taken, only when unmodified,
-     and only when focus is not on one of the buttons in the bar -- so browser
-     shortcuts keep working and the page stays navigable by keyboard. */
+  /* ---- focus -----------------------------------------------------------
+     The keyboard is web/src/input's, and it listens on the canvas: a key goes
+     to the game only while the canvas has focus, and only then is its default
+     cancelled. What is here is where focus goes.
 
-  var Scrolls = {
-    ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1,
-    PageUp: 1, PageDown: 1, Home: 1, End: 1, ' ': 1
-  };
-
-  addEventListener('keydown', function (Event) {
-    if (!Scrolls[Event.key] || Event.ctrlKey || Event.altKey || Event.metaKey)
-      return;
-
-    if (document.activeElement && document.activeElement.tagName === 'BUTTON')
-      return;
-
-    Event.preventDefault();
-  }, false);
-
-  /* Clicking the picture should put keys back into the game, not leave them
+     Clicking the picture should put keys back into the game, not leave them
      with whichever button was pressed last. */
   Canvas.addEventListener('mousedown', function () { Canvas.focus(); });
+
+  /* And so should clicking a button with the pointer. Pressed from the
+     keyboard (detail 0) the button keeps focus, or Tab would have nowhere to
+     go on from. */
+  function Back(Event) {
+    if (Event.detail > 0)
+      Canvas.focus();
+  }
 
   /* ---- the two buttons -------------------------------------------------
      Mute goes through the master gain web/src/audio/sfx.ts owns, which is also
@@ -550,7 +542,9 @@ button:hover {
     this.textContent = Muted ? 'Mute' : 'Unmute';
   });
 
-  document.getElementById('full').addEventListener('click', function () {
+  document.getElementById('mute').addEventListener('click', Back);
+
+  function Fullscreen() {
     var Frame = document.getElementById('frame');
 
     if (document.fullscreenElement)
@@ -558,7 +552,13 @@ button:hover {
     else if (Frame.requestFullscreen)
       Frame.requestFullscreen().then(function () { Canvas.focus(); },
                                      function () {});
-  });
+  }
+
+  document.getElementById('full').addEventListener('click', Fullscreen);
+  document.getElementById('full').addEventListener('click', Back);
+
+  /* Alt+Enter, which web/src/input hears and this acts on. */
+  addEventListener('ivan-fullscreen', Fullscreen);
 
   /* ---- the module ------------------------------------------------------
      Global on purpose: ivan.js opens by picking up an existing Module, and the

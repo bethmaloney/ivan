@@ -109,7 +109,11 @@ void graphics::Init()
     if(!harness::IsHeadless())
     {
       SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengl");
+
+      /* No gamepad in a browser, by decision (docs/port-log.md §11.4). */
+#ifndef IVAN_WASM_BROWSER
       SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
+#endif
     }
 
     atexit(graphics::DeInit);

@@ -52,10 +52,10 @@ away with `#status{...}` because its CSS ships minified onto a single line.
 
 **What it does beyond drawing a canvas.** It scales the canvas — the game draws 800×600 and keeps its
 backing store at that size, and the page scales the presentation to fit with
-`image-rendering: pixelated` so a 16×16 tileset survives the trip up. It takes the scrolling keys
-(arrows, space, Page Up/Down, Home, End) so they do not scroll the page out from under a roguelike:
-only those, only unmodified, and only when focus is not on one of the buttons in the bar, so browser
-shortcuts keep working and the page stays navigable by keyboard. It shows a panel pointing at
+`image-rendering: pixelated` so a 16×16 tileset survives the trip up. It decides where focus goes —
+to the canvas when the picture or one of the two buttons is clicked — and that is all it does about
+keys: the keyboard is `web/src/input/`'s, which listens on the canvas and cancels only what the game
+takes (`docs/port-log.md` §11). It shows a panel pointing at
 `ivanHarness.save()` on abort or an unhandled rejection, because "nothing happened" is the worst
 possible reading of a crash. And it mutes, through the master gain `web/src/audio/sfx.ts` owns, which
 is also what `web/src/audio/music.ts` connects its stems to, so one node covers both.

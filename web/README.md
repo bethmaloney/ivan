@@ -90,13 +90,14 @@ follows imports from `src/main.ts`.
 
 ## The bridge, and the one contract that spans both languages
 
-Six functions cross from C++ into the page, as `EM_JS` bodies that look their
+Eight functions cross from C++ into the page, as `EM_JS` bodies that look their
 target up on `globalThis`:
 
 | global | methods | declared in |
 |---|---|---|
 | `ivanSfx` | `play` | `FeLib/Source/sfx.cpp` |
 | `ivanMusic` | `setPlaylist`, `setPlaying`, `setVolume`, `setIntensity`, `currentIndex` | `audio/audio.cpp` |
+| `ivanInput` | `next`, `state` | `FeLib/Source/whandler.cpp` |
 
 An `EM_JS` body is a string of JavaScript pasted into `ivan.js`. Nothing checks
 it: `Music.setVolume(Level)` resolving to `undefined` is a **silent no-op**, not
@@ -127,7 +128,7 @@ emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release \
   -DWIZARD=ON -DPORTABLE_BUILD=ON -DWASM_BROWSER=ON
 cmake --build build-web -j$(nproc)
 tools/web/dist.py
-cd web && npm run e2e         # 15-21s for the current thirteen
+cd web && npm run e2e         # 36s for the current twenty-two
 ```
 
 It runs against an assembled `dist/` served by `tools/web/serve.py`, not a dev
@@ -165,6 +166,31 @@ syncs and survives a reload, and the only test that moves is the one that reads
 
 Not a pixel comparison: the main menu fades in and the seed varies, so a golden
 image needs a fixed seed and a settled frame first. That is the obvious next one.
+
+## The keyboard — `src/input/`
+
+The game's keys on the browser target (`docs/port-log.md` §11, `PORTING.md`: the input seam).
+`keys.ts` is a pure function from a `KeyboardEvent`'s fields to the ints `GetKey` returns and a
+recording holds; `input.ts` is the listeners, the queue and the four state bits. **The game pulls**:
+`PollEvents` calls `ivanInput.next()` until it answers 0, and nothing here calls into wasm.
+
+- **It listens on the canvas.** A key reaches the game only while the canvas has focus, and only a
+  key the table translates has its default cancelled. A key pressed with nothing focused at all
+  focuses the canvas and is delivered.
+- **There is no off switch.** SDL's key events are ignored on this target whatever the page does, so
+  a page without this module has no keyboard.
+- **The table follows `ProcessKeyDownMessage`, oddities included**: Shift+Left is `HOME`, numpad 5 is
+  `.`, a numpad digit with NumLock on is the direction and then the digit. `keys.test.ts` takes its
+  expected values from `felibdef.h` and the committed recordings. §11.2 lists where the page
+  deliberately sends less than SDL did.
+- **`ivanInput.pending()` and `ivanInput.asked()`** are for a console and for the browser suite, not
+  the game. `asked()` counts reads of the state, which `GetKey` makes once per turn of its wait: a
+  script that types before that count has moved is typing ahead of a prompt, and the game discards
+  type-ahead.
+
+`e2e/input.spec.ts` is the only test of any of it in a browser — the corpora cannot reach the live
+input path at all — and its first case types `noncombat.rec` into the page and compares the game
+trace with that corpus's golden.
 
 ## Sound effects — `src/audio/sfx.ts`
 
@@ -670,6 +696,9 @@ web/
       report.ts             crash reports, and report.test.ts
     saves/
       saves.ts              the player's data in IndexedDB, and saves.test.ts
+    input/
+      keys.ts               a DOM key event as the game's ints, and keys.test.ts
+      input.ts              the listeners, the queue and the state bits, and input.test.ts
     analytics/
       analytics.ts          usage events and crash capture, and analytics.test.ts
       game.ts               menu or playing, read off the music playlist
@@ -680,7 +709,7 @@ web/
       query.ts              the query string, once, for ?sfx=off ... ?wipesaves
       build.ts              the esbuild --define values, readable under node
     bridge/
-      contract.ts           the six EM_JS targets, checked from both ends
+      contract.ts           the eight EM_JS targets, checked from both ends
       contract.test.ts      parses the C++ and diffs it against contract.ts
       globals.d.ts          the console APIs and the Module object, typed
   e2e/                      Playwright, against an assembled dist/
@@ -691,5 +720,5 @@ web/
 Modules cross into `src/` one at a time, and `src/main.ts` keeps the list it has
 initialised so the browser test fails on a module that did not load rather than
 on a feature that is quietly missing. All four of the files that used to be in
-`tools/web/` are here; graphics, input and the UI are what is left, and they are
-still C++.
+`tools/web/` are here, and the keyboard beside them; graphics, the pointer and
+the UI are what is left, and they are still C++.
