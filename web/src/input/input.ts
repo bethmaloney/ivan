@@ -3,6 +3,7 @@
 
 import { Text, Translate } from './keys.ts';
 import type { Pressed } from './keys.ts';
+import * as Pointer from './pointer.ts';
 
 export const Focus = 1;
 export const EscapeHeld = 2;
@@ -113,6 +114,10 @@ export const Api: IvanInput = {
          | (Up ? LastWasKeyUp : 0) | (Seen ? KeyDownSeen : 0);
   },
 
+  nextPointer: Pointer.Next,
+  pointerState: Pointer.State,
+  discardPointer: Pointer.Discard,
+
   pending(): number {
     return Queue.length;
   },
@@ -134,8 +139,10 @@ export function Reset(): void {
 export function Install(): boolean {
   const Canvas = document.getElementById('canvas');
 
-  if(!Canvas)
+  if(!(Canvas instanceof HTMLCanvasElement))
     return false;
+
+  Pointer.Install(Canvas);
 
   const Apple = /^(Mac|iP)/.test(navigator.platform);
 

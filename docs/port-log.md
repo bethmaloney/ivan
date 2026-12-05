@@ -3755,8 +3755,8 @@ compares against is not an oracle.
 
 ## 11. Input out of SDL
 
-Issue #29 plans this in five stages; `PORTING.md` has the table. What is here is stage one, the
-keyboard.
+Issue #29 plans this in five stages; `PORTING.md` has the table. Stage one moved the keyboard;
+stage two moved the pointer (§11.6).
 
 ### 11.1 The keyboard, delivered by the page
 
@@ -3910,3 +3910,33 @@ then repeated after rebasing onto `1140e65`. The three outcomes agreed; these ca
 `iTimeout` but never passes it to `SetKeyTimeout`. Waiting for the advertised one-second timer on
 main produced no new recorded key in 2.5 seconds. A physical period exercises the stop path without
 repairing this pre-existing gameplay issue as part of the keyboard port.
+
+### 11.6 The pointer, delivered by the page
+
+`pointer.ts` keeps live position and a queue. It divides client coordinates by the visible canvas
+rectangle, which may be scaled, stretched in fullscreen or backed by high-DPI pixels. The Wasm pull
+multiplies by game resolution and graphics scale, matching the pixel space the C++ consumers already
+expect. `UpdateMouse` reads the live state, not the queue. The replay guard still pins it to `(0,0)`.
+`GetKey(true)` and `WaitForKeyEvent` still discard type-ahead when they did before.
+
+The browser backend unregisters the pinned SDL port's ten mouse, wheel and touch callbacks. In
+Chromium, DevTools listed ten pointer-delivery listeners from `ivan.js` on main and none on this
+branch. The other window callbacks and the canvas's focus rules remain. A press must start and
+release on the canvas to deliver a button; an overlay or an outside release is not a game click.
+Button numbering is unchanged (left 1, middle 2, right 3). The primary touch still acts as a left
+button, without also sending compatibility mouse motion. Wheel direction, units and fractional
+accumulation follow SDL; horizontal-only and sub-step wheel events do not wake the game.
+
+Measured in Chromium with both packaged builds at seed 999 (main `1ab7d5b`):
+
+| input | SDL baseline | DOM pointer |
+|---|---|---|
+| Start Game, left press then release | no input on down; one release selects the row | same |
+| Move one square by click, then return in fullscreen, DPR 1 | `(7,13)` → `(8,13)` → `(7,13)` | same |
+| Same clicks, DPR 2 (1600×1200 backing store) | neither click moved the player | both landed on the intended squares |
+| 100px wheel down and up in the command list | page 1 → 2 → 1 | same |
+| 30 distinct motion samples delivered in one browser task at the main menu | 26 `KEY_MOUSE_EVENT` returns | 1, at the last position |
+
+The motion count is an input reduction, not a frame-rate or latency benchmark. The Playwright tests
+check game effects as well as event count. Stage three still owns recording mouse payloads: the
+existing `K … 544` sentinel is not enough to replay a real click.

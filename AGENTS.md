@@ -11,8 +11,8 @@ presentation moves piece by piece into TypeScript in `web/`.
 **`docs/port-log.md`** is what each finding was and how it was found, under `§` numbers that comments
 across the tree cite. Read `PORTING.md` before changing anything in `Main/`, `FeLib/` or the build.
 
-Sound effects, music, the harness, saves and the keyboard have crossed into `web/`; graphics, the
-pointer and the UI have not. There is no JavaScript in `tools/web/` and no `--pre-js` in the build.
+Sound effects, music, the harness, saves, keyboard and pointer have crossed into `web/`; graphics
+and the UI have not. There is no JavaScript in `tools/web/` and no `--pre-js` in the build.
 
 ## Builds
 

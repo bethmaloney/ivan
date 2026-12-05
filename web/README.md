@@ -192,6 +192,15 @@ recording holds; `input.ts` is the listeners, the queue and the four state bits.
 input path at all — and its first case types `noncombat.rec` into the page and compares the game
 trace with that corpus's golden.
 
+## The pointer — `src/input/pointer.ts`
+
+The canvas owns pointer position, button releases and the vertical wheel. `PollEvents` pulls the
+queue through `ivanInput.nextPointer()`; `UpdateMouse` reads `pointerState()` without consuming any
+events. Motion replaces only adjacent motion, not a button or wheel event. The DOM canvas rectangle
+determines position, not the backing-store size (which also includes device pixel ratio). C++ still
+owns game scale, hit tests and the map-square conversion. `e2e/pointer.spec.ts` tests this against
+packaged Wasm, including fullscreen, overlay isolation and a primary tap (§11.6).
+
 ## Sound effects — `src/audio/sfx.ts`
 
 The wasm module decides *what* to play, this decides *how*. Everything up to and
@@ -719,5 +728,5 @@ web/
 Modules cross into `src/` one at a time, and `src/main.ts` keeps the list it has
 initialised so the browser test fails on a module that did not load rather than
 on a feature that is quietly missing. All four of the files that used to be in
-`tools/web/` are here, and the keyboard beside them; graphics, the pointer and
-the UI are what is left, and they are still C++.
+`tools/web/` are here, and the keyboard and pointer beside them; graphics and the UI are what is
+left, and they are still C++.

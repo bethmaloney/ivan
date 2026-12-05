@@ -1,0 +1,168 @@
+import type { Page } from '@playwright/test';
+import { Boot, Consumed, Drew, Press, Start, WaitForPoll } from './live.ts';
+import { expect, test } from './page.ts';
+
+const MouseKey = 544;
+const Query = '?seed=999&text=/draw.log&trace=/game.jsonl';
+
+async function Pixel(page: Page, X: number, Y: number): Promise<[number, number]> {
+  const Box = await page.locator('#canvas').boundingBox();
+
+  if(!Box)
+    throw new Error('Canvas is not visible');
+
+  return [Box.x + X * Box.width / 800, Box.y + Y * Box.height / 600];
+}
+
+async function Move(page: Page, X: number, Y: number): Promise<void> {
+  const Before = (await Consumed(page)).length;
+  await page.mouse.move(...await Pixel(page, X, Y));
+  await expect.poll(async () => (await Consumed(page)).slice(Before)).toContain(MouseKey);
+  await WaitForPoll(page);
+}
+
+async function Player(page: Page): Promise<[number, number] | undefined> {
+  return page.evaluate(() => {
+    const Text = new TextDecoder().decode(globalThis.Module.FS?.readFile('/game.jsonl'));
+    return (JSON.parse(Text.trim().split('\n').at(-1) ?? '{}') as { pos?: [number, number] }).pos;
+  });
+}
+
+test('release selects the main-menu row under a burst of motion', async ({ page }) => {
+  await Boot(page, Query);
+  const [Left, Top] = await Pixel(page, 400, 155);
+  const X = Math.round(Left);
+  const Y = Math.round(Top);
+  await page.mouse.move(X, Y);
+  await expect.poll(() => Consumed(page)).toContain(MouseKey);
+  await WaitForPoll(page);
+  const Before = (await Consumed(page)).length;
+
+  // A burst in one task cannot interleave with the WASM poll.
+  await page.evaluate(({ x, y }) => {
+    const Canvas = document.querySelector<HTMLCanvasElement>('#canvas')!;
+    const Box = Canvas.getBoundingClientRect();
+
+    for(let I = 0; I < 30; I++)
+      Canvas.dispatchEvent(new PointerEvent('pointermove', {
+        pointerType: 'mouse',
+        clientX: I === 29 ? x : x + I,
+        clientY: I === 29 ? y : Box.top + 305 * Box.height / 600
+      }));
+  }, { x: X, y: Y });
+  await expect.poll(async () => (await Consumed(page)).slice(Before)).toEqual([MouseKey]);
+
+  // Event and live state agree on the last point. Pressing does not activate.
+  expect((await page.evaluate(() => globalThis.ivanInput.pointerState()))[1]).toBeCloseTo(155 / 600, 2);
+  await page.mouse.down();
+  await WaitForPoll(page);
+  expect((await Consumed(page)).slice(Before)).toEqual([MouseKey]);
+  await page.mouse.up();
+  await expect.poll(() => Drew(page, 'What is your name?')).toBe(true);
+  expect((await Consumed(page)).slice(Before)).toEqual([MouseKey, MouseKey]);
+  await expect(page.locator('#canvas')).toBeFocused();
+  await Press(page, ['KeyB']);
+  expect((await Consumed(page)).at(-1)).toBe(98);
+});
+
+for(const DPR of [1, 2]) {
+  test.describe(`device scale ${DPR}`, () => {
+    test.use({ deviceScaleFactor: DPR, viewport: { width: 1100, height: 790 } });
+
+    test('scaled and fullscreen clicks reach the correct map squares', async ({ page }) => {
+      await Boot(page, Query);
+      await Press(page, Start);
+      await expect.poll(() => Player(page)).toEqual([7, 13]);
+      const Canvas = page.locator('#canvas');
+      const Windowed = await Canvas.boundingBox();
+      expect(Windowed?.width).not.toBe(800);
+      expect(await Canvas.evaluate((Node: HTMLCanvasElement) => Node.width)).toBe(800 * DPR);
+
+      await Move(page, 152, 296);
+      await page.mouse.click(...await Pixel(page, 152, 296));
+      await expect.poll(() => Player(page)).toEqual([8, 13]);
+
+      await page.locator('#full').click();
+      await expect.poll(() => page.evaluate(() => document.fullscreenElement?.id)).toBe('frame');
+      expect((await Canvas.boundingBox())?.width).not.toBe(Windowed?.width);
+      await expect(Canvas).toBeFocused();
+
+      await Move(page, 136, 296);
+      await page.mouse.click(...await Pixel(page, 136, 296));
+      await expect.poll(() => Player(page)).toEqual([7, 13]);
+
+      await page.keyboard.press('Alt+Enter');
+      await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
+      await Press(page, ['ArrowRight']);
+      await expect.poll(() => Player(page)).toEqual([8, 13]);
+    });
+  });
+}
+
+test('wheel pages the command list and middle-button release closes it', async ({ page }) => {
+  await Boot(page, Query);
+  await Press(page, [...Start, 'Shift+Slash']);
+  const LastPage = () => page.evaluate(() =>
+    [...new TextDecoder().decode(globalThis.Module.FS?.readFile('/draw.log')).matchAll(/Page ([12])\/2/g)]
+      .at(-1)?.[1]);
+  await expect.poll(LastPage).toBe('1');
+  await Move(page, 500, 450);
+  const Before = (await Consumed(page)).length;
+
+  await page.mouse.wheel(0, 40);
+  await WaitForPoll(page);
+  expect((await Consumed(page)).slice(Before)).toEqual([]);
+  await page.mouse.wheel(0, 60);
+  await expect.poll(LastPage).toBe('2');
+  expect((await Consumed(page)).slice(Before)).toEqual([MouseKey]);
+
+  await page.mouse.wheel(0, -100);
+  await expect.poll(LastPage).toBe('1');
+  await page.mouse.click(...await Pixel(page, 500, 450), { button: 'middle' });
+  await WaitForPoll(page);
+  expect((await Consumed(page)).slice(Before)).toEqual([MouseKey, MouseKey, MouseKey]);
+  await Press(page, ['ArrowRight']);
+  await expect.poll(() => Player(page)).toEqual([8, 13]);
+});
+
+test('an overlay and a release outside the canvas do not deliver game input', async ({ page }) => {
+  await Boot(page, Query);
+  await Move(page, 400, 155);
+  const Before = (await Consumed(page)).length;
+  await page.mouse.down();
+  await page.mouse.move(5, 5);
+  await page.mouse.up();
+  await WaitForPoll(page);
+  expect((await Consumed(page)).slice(Before)).toEqual([]);
+  expect(await page.evaluate(() => globalThis.ivanInput.pointerState())).toEqual([-1, -1, 0]);
+
+  const Overlay = page.locator('#overlay-probe');
+  await page.evaluate(() => {
+    const Input = document.createElement('input');
+    Input.id = 'overlay-probe';
+    Input.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
+    document.getElementById('frame')!.append(Input);
+  });
+
+  await Overlay.click();
+  await page.mouse.wheel(0, 100);
+  await Overlay.pressSequentially('abc');
+  await expect(Overlay).toHaveValue('abc');
+  await expect(Overlay).toBeFocused();
+  await WaitForPoll(page);
+  expect((await Consumed(page)).slice(Before)).toEqual([]);
+});
+
+test.describe('touch compatibility', () => {
+  test.use({ hasTouch: true, deviceScaleFactor: 2 });
+
+  test('one primary tap delivers motion and one release', async ({ page }) => {
+    await Boot(page, Query);
+    await WaitForPoll(page);
+    await page.touchscreen.tap(...await Pixel(page, 400, 155));
+
+    await expect.poll(() => Drew(page, 'What is your name?')).toBe(true);
+    await WaitForPoll(page);
+    expect(await Consumed(page)).toEqual([MouseKey, MouseKey]);
+  });
+});

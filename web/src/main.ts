@@ -79,8 +79,7 @@ globalThis.ivanSaves = Saves.Api;
 Saves.Install();
 Loaded.push('saves');
 
-/* Has no off switch: with it gone the game has no keyboard at all, since SDL's
-   key events are ignored on this target whatever the page does. */
+/* No off switch: the browser build leaves key and pointer delivery to the page. */
 
 globalThis.ivanInput = Input.Api;
 

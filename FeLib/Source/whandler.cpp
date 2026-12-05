@@ -29,6 +29,7 @@
 #ifdef IVAN_WASM_BROWSER
 
 #include <emscripten.h>
+#include <emscripten/html5.h>
 
 /* Pull synchronously: a DOM listener must not call into suspended wasm (§11). */
 
@@ -56,6 +57,37 @@ EM_JS(int, IvanInputState, (), {
     return 0;
 
   return Input.state();
+});
+
+EM_JS(int, IvanPointerNext, (int* Out, int Width, int Height), {
+  var Input = globalThis.ivanInput;
+  var Event = Input ? Input.nextPointer() : undefined;
+
+  if(!Event)
+    return 0;
+
+  var At = Out >> 2;
+  HEAP32[At] = Math.floor(Event[0] * Width);
+  HEAP32[At + 1] = Math.floor(Event[1] * Height);
+  HEAP32[At + 2] = Event[2];
+  HEAP32[At + 3] = Event[3];
+  return 1;
+});
+
+EM_JS(unsigned, IvanPointerState, (int* Out, int Width, int Height), {
+  var Input = globalThis.ivanInput;
+  var State = Input ? Input.pointerState() : undefined;
+  var At = Out >> 2;
+  HEAP32[At] = State && State[0] >= 0 ? Math.floor(State[0] * Width) : -1;
+  HEAP32[At + 1] = State && State[1] >= 0 ? Math.floor(State[1] * Height) : -1;
+  return State ? State[2] : 0;
+});
+
+EM_JS(void, IvanPointerDiscard, (), {
+  var Input = globalThis.ivanInput;
+
+  if(Input)
+    Input.discardPointer();
 });
 
 #endif
@@ -168,6 +200,22 @@ void globalwindowhandler::Init()
   SDL_EventState(SDL_KEYDOWN, SDL_IGNORE);
   SDL_EventState(SDL_KEYUP, SDL_IGNORE);
   SDL_EventState(SDL_TEXTINPUT, SDL_IGNORE);
+
+  if(!harness::IsHeadless())
+  {
+    /* SDL's Emscripten backend still calls into wasm for ignored mouse events,
+       and cancels touchend unconditionally. Remove only its pointer callbacks. */
+    emscripten_set_mousedown_callback("#canvas", nullptr, false, nullptr);
+    emscripten_set_mouseup_callback(EMSCRIPTEN_EVENT_TARGET_DOCUMENT, nullptr, false, nullptr);
+    emscripten_set_mousemove_callback("#canvas", nullptr, false, nullptr);
+    emscripten_set_mouseenter_callback("#canvas", nullptr, false, nullptr);
+    emscripten_set_mouseleave_callback("#canvas", nullptr, false, nullptr);
+    emscripten_set_wheel_callback("#canvas", nullptr, false, nullptr);
+    emscripten_set_touchstart_callback("#canvas", nullptr, false, nullptr);
+    emscripten_set_touchmove_callback("#canvas", nullptr, false, nullptr);
+    emscripten_set_touchend_callback("#canvas", nullptr, false, nullptr);
+    emscripten_set_touchcancel_callback("#canvas", nullptr, false, nullptr);
+  }
 #endif
 }
 
@@ -531,6 +579,20 @@ uint globalwindowhandler::PollEvents(SDL_Event* pEvent)
     ProcessPageKey(Code);
     i++;
   }
+
+  /* Keep the existing pixel convention: consumers divide by graphics scale. */
+  v2 Size = graphics::GetRes() * graphics::GetScale();
+  int Data[4];
+  while(IvanPointerNext(Data, Size.X, Size.Y))
+  {
+    mouseclick Event;
+    Event.pos = v2(Data[0], Data[1]);
+    Event.btn = Data[2];
+    Event.wheelY = Data[3];
+    Event.IsMotion = !Event.btn && !Event.wheelY;
+    BufferMouseEvent(Event);
+    i++;
+  }
 #endif
 
   return i;
@@ -549,6 +611,13 @@ uint globalwindowhandler::UpdateMouse()
     return 0;
   }
 
+#ifdef IVAN_WASM_BROWSER
+  v2 Size = graphics::GetRes() * graphics::GetScale();
+  int Position[2];
+  uint Buttons = IvanPointerState(Position, Size.X, Size.Y);
+  v2MousePos = v2(Position[0], Position[1]);
+  return Buttons;
+#else
   /**
    * global didnt fix the wrong mouse position relatively to the visible cursor...
   if(SDL_GetWindowFlags(graphics::GetWindow()) & SDL_WINDOW_FULLSCREEN_DESKTOP)
@@ -556,6 +625,7 @@ uint globalwindowhandler::UpdateMouse()
   else
    */
     return SDL_GetMouseState(&v2MousePos.X,&v2MousePos.Y);
+#endif
 }
 
 int globalwindowhandler::ReadKey()
@@ -612,6 +682,7 @@ truth globalwindowhandler::WaitForKeyEvent(uint Key)
   int State = IvanInputState();
 
   while(IvanInputNext()) {}
+  IvanPointerDiscard();
 
   return State & (Key == SDL_KEYDOWN ? PAGE_KEY_DOWN_SEEN : PAGE_LAST_WAS_KEY_UP);
 #else
@@ -909,6 +980,7 @@ void globalwindowhandler::ProcessMessage(SDL_Event* Event)
       exit(0);
     return;
 
+#ifndef IVAN_WASM_BROWSER
    case SDL_MOUSEBUTTONUP:
      if(Event->button.clicks>0){
        mouseclick mc;
@@ -941,6 +1013,7 @@ void globalwindowhandler::ProcessMessage(SDL_Event* Event)
      BufferMouseEvent(mc);
      break;
    }
+#endif
 
    case SDL_TEXTINPUT: DBG2(Event->key.keysym.sym,Event->text.text[0]);
      AddKeyToBuffer(Event->text.text[0]);

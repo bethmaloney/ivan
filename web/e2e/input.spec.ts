@@ -5,37 +5,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { expect, test } from './page.ts';
+import { Boot, Consumed, Drew, Press, Recorded, Start } from './live.ts';
 
 const Corpora = join(dirname(fileURLToPath(import.meta.url)), '../../tools/corpora');
-
-function Recorded(Text: string): number[] {
-  return [...Text.matchAll(/^K \d+ \d+ \d+ (\d+)/gm)].map((Line) => Number(Line[1]));
-}
-
-async function Consumed(page: Page): Promise<number[]> {
-  return Recorded(await page.evaluate(() => globalThis.ivanHarness.text() ?? ''));
-}
-
-async function Boot(page: Page, Query = ''): Promise<void> {
-  await page.goto('/play/' + Query);
-  await expect(page.locator('#veil')).toBeHidden();
-}
-
-/* Wait for the prompt: GET_KEY(true) discards keys typed during the preceding fade. */
-
-async function Press(page: Page, Keys: string[]): Promise<void> {
-  for(const Each of Keys) {
-    const Before = (await Consumed(page)).length;
-    const Asked = await page.evaluate(() => globalThis.ivanInput.asked());
-
-    await expect.poll(() => page.evaluate(() => globalThis.ivanInput.asked()))
-      .toBeGreaterThan(Asked);
-
-    await page.locator('#canvas').press(Each);
-    await expect.poll(async () => (await Consumed(page)).length, { message: Each })
-      .toBeGreaterThan(Before);
-  }
-}
 
 const Typed: Record<number, string> = {
   13: 'Enter', 328: 'ArrowUp', 331: 'ArrowLeft', 62: 'Shift+Period'
@@ -195,8 +167,6 @@ test('Alt+Enter is fullscreen, through the page', async ({ page }) => {
 
 /* Live game states that exercise the keyboard outside the ordinary command prompt (§11.5). */
 
-const Start = ['Enter', 'Enter', 'Enter', 'Enter', 'ArrowLeft', 'ArrowUp', 'Shift+Period'];
-
 async function Tick(page: Page): Promise<number> {
   const Last = await page.evaluate(() =>
     new TextDecoder().decode(globalThis.Module.FS?.readFile('/game.jsonl')).trim().split('\n').at(-1));
@@ -250,10 +220,6 @@ test('a key leaves the death screen, for the main menu', async ({ page }) => {
   await expect.poll(async () => (await Consumed(page)).slice(Before)).toEqual([32]);
   await expect.poll(Playlist).toContain('mainmenu.mid');
 });
-
-async function Drew(page: Page, text: string): Promise<boolean> {
-  return page.evaluate(needle => new TextDecoder().decode(globalThis.Module.FS?.readFile('/draw.log')).includes(needle), text);
-}
 
 test('holding Escape stops wizard auto-play on the next step', async ({ page }) => {
   await Boot(page, '?seed=999&text=/draw.log');
