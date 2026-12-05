@@ -32,10 +32,8 @@ entity::~entity()
     pool::Remove(this);
 }
 
-/* Calling SendToHell() marks the entity dead,
- * so that it will be removed by hell::Burn() at the end of the tick.
- * In general, you should never delete an entity instead of calling this,
- * because pool::Be() will crash if the entity currently Be()ing is deleted. */
+/* SendToHell() removes the entity from the active pool and defers destruction
+ * until pool::BurnHell() at the end of the tick. */
 
 void entity::SendToHell()
 {

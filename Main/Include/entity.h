@@ -13,6 +13,7 @@
 #ifndef __ENTITY_H__
 #define __ENTITY_H__
 
+#include <cstdint>
 #include <list>
 
 #include "ivandef.h"
@@ -76,6 +77,7 @@ class entity
  private:
   entity* Last;
   entity* Next;
+  std::uint64_t LastBePass = 0;
 };
 
 #endif

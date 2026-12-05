@@ -4092,3 +4092,38 @@ changing gameplay. Instead, `compare-configs.sh` uses `--trace-simulation`: the 
 recorded input boundaries (including exhaustion) supply samples, never blits. It compares both
 game and state traces byte for byte and still requires different frame traces. The default
 diagnostic trace and all committed goldens are unchanged.
+
+### 10.11 Removing an entity must not consume its successor's tick
+
+INT-77. The pool now advances to the **next pending entity** before calling `Be()`. Removal
+only changes that pending cursor if it removes the entity it points to; a callback never
+needs to advance it again after returning. Newly appended entities remain eligible in the
+same pass, including after the tail removes itself. A per-pass stamp prevents a previously
+visited entity from ticking again if it is disabled and re-enabled. The cursor is scoped to
+the pass, including when an area change unwinds it.
+
+Hit effects were not the only self-removers. Smoke dissipates or explodes, finite rain runs
+dry, fluid evaporates, and armed holy hand grenades explode. Item expiry, spoilage and burning
+can remove items and corpses through material callbacks; a character can also leave the pool
+when it dies during its tick. The pool handles these without knowing the entity type.
+
+**The old goldens recorded skipped gameplay ticks.** Rebuilding the old traversal with the
+new entity layout reproduced the original traces. The probe showed an expiring fluid skipping
+the next fluid at tick 620 on `autoplay-200` (also the prefix of `autoplay-2000`) and tick 144
+on `combat-animation`, before hit-effect cleanup. On the combat recording it also showed hit
+effects skipping a fluid and a corpse at tick 151. The first changed samples are:
+
+| Recording | First changed game sample | First changed state sample |
+|---|---|---|
+| `autoplay-200`, `autoplay-2000` | Step 683, tick 621: `grng` 65,405 → 65,406 | Turn 19, tick 696: `grng` 73,600 → 73,593; population hash changes |
+| `combat-animation` | Step 202, tick 145: `grng` 41,909 → 41,910 | Turn 7, tick 151: `grng` 46,546 → 46,315; population hash changes |
+
+The restored fluid tick accounts for the first extra game RNG draw in each case. The later
+simulation and presentation diverge, so all five golden artifacts for these three recordings
+were regenerated from eight consistent runs with the original inputs. `noncombat` and
+`pointer/map-and-menu` are byte-identical to their old goldens.
+
+`verify-corpora.sh` now compares the **whole** game and state traces across all four
+`HitIndicator` / `RotateTimesPerSquare` combinations. All four end at `grng` 60,461 and
+produce four different frame traces, so the comparison does not pass by ignoring the options.
+The same check on the old binary failed despite that binary matching every old golden.

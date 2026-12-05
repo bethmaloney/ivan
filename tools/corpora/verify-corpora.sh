@@ -1,12 +1,17 @@
 #!/bin/sh
 # Replay every committed corpus and check it against its golden trace and text log.
 #
-# Two checks, and they answer different questions:
+# Four checks, and they answer different questions:
 #
 #   self-consistency  N isolated runs of this build agree with each other.
 #                     Catches nondeterminism introduced by a change.
 #   golden            run 1 agrees with the committed artifact.
 #                     Catches behaviour changes -- intended or not.
+#
+#   message log       the dedicated replay matches its semantic golden.
+#
+#   combat options    all four combinations agree on the game and state traces.
+#                     Catches presentation changing which entities get a tick.
 #
 # N defaults to 8 because the divergences this harness was built to find are
 # flaky: docs/port-log.md §6.5a records two confidently wrong diagnoses drawn from
@@ -105,6 +110,34 @@ if sh "$HERE/messages/replay.sh" "$WORK/messages"; then
 else
   echo "message log: replay failed" >&2
   FAILED=1
+fi
+
+combat=$WORK/combat-animation
+reference=$combat/1
+printf 'combat-animation options: comparing game and state traces\n'
+for arm in 0-0 0-2 3-0; do
+  if ! IVAN_CONF=$(printf 'HitIndicator = %s;\nRotateTimesPerSquare = %s;' "${arm%-*}" "${arm#*-}") \
+       "$HERE/run-corpus.sh" "$HERE/combat-animation.rec" "$combat/options-$arm"; then
+    printf '  FAIL options %s: replay failed\n' "$arm"
+    FAILED=1
+    continue
+  fi
+  for trace in game.jsonl state.jsonl; do
+    if ! cmp -s "$reference/$trace" "$combat/options-$arm/$trace"; then
+      printf '  FAIL options %s: %s differs from both effects enabled\n' "$arm" "$trace"
+      diff "$reference/$trace" "$combat/options-$arm/$trace" | head -8 | cut -c1-400 | sed 's/^/    /'
+      FAILED=1
+    fi
+  done
+done
+
+if [ "$FAILED" -eq 0 ]; then
+  distinct=$(md5sum "$reference/frames.jsonl" "$combat"/options-*/frames.jsonl \
+    | awk '{print $1}' | sort -u | wc -l)
+  if [ "$distinct" -ne 4 ]; then
+    echo '  FAIL combat options did not produce four distinct frame traces'
+    FAILED=1
+  fi
 fi
 
 if [ "$FAILED" -ne 0 ]; then

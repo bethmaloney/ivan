@@ -13,6 +13,8 @@
 #ifndef __POOL_H__
 #define __POOL_H__
 
+#include <cstdint>
+
 class entity;
 
 class pool
@@ -24,11 +26,13 @@ class pool
   static void BurnHell();
   static void Be();
  private:
+  struct iteration;
   static entity* FirstEntity;
   static entity* LastEntity;
   static entity* FirstDoomed;
   static entity* LastDoomed;
-  static entity* CurrentEntity;
+  static iteration* ActiveIteration;
+  static std::uint64_t BePass;
 };
 
 #endif
