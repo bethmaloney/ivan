@@ -111,7 +111,7 @@ See `web/README.md`.
 ```bash
 cd web && npm ci
 npm run check          # tsc + oxlint + node --test. No browser, 9.8s
-npm run e2e            # Playwright against an assembled dist/. 36s
+npm run e2e            # Playwright against an assembled dist/
 ```
 
 `npm run e2e` needs a browser build assembled first (`-DWASM_BROWSER=ON`, then `tools/web/dist.py`)

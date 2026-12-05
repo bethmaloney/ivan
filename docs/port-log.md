@@ -3713,7 +3713,7 @@ focus tests now share.
 change.** `GetKey`, `ReadKey`, `WaitForKeyEvent`, `IsKeyPressed` and `UpdateMouse` each return for a
 replay above everything edited here. `verify-corpora.sh` before and after: all three corpora, 8 runs
 each, matching the goldens. `compare-targets.sh` after: targets agree on all three. Neither result is
-evidence about the page's keyboard. The evidence is `web/e2e/input.spec.ts`, seven tests in a real
+evidence about the page's keyboard. The evidence is `web/e2e/input.spec.ts` in a real
 Chromium against the assembled `dist/`, and `keys.test.ts` and `input.test.ts` under node.
 
 **The first of the seven types `noncombat.rec`'s seven keys into the page and compares the game
@@ -3783,11 +3783,8 @@ Deliberate differences from what SDL delivers natively, each one a key the page 
 | Print Screen | a BMP in the screenshot directory | nothing | no directory to put it in |
 | Alt+Enter | `graphics::SwitchMode` | the page's own fullscreen, the button's code path | `requestFullscreen` needs the gesture, which is gone by the time wasm runs |
 
-**Not verified in a browser**, and said rather than implied: a key interrupting a multi-turn action
-(the `WaitForKeyEvent` true path — the uninterrupted path was exercised, `g` and a direction walks
-and stops as it should, but the walks available on `noncombat`'s level are two squares and too short
-to interrupt on purpose), the death screen's `READ_KEY` loop, Escape stopping auto-play, and anything
-but Chromium. AltGr, a Mac's Option key and IME composition are unit-tested against what the DOM
+The live multi-turn, death-screen and auto-play paths were subsequently tested against main (§11.5).
+Only Chromium was used. AltGr, a Mac's Option key and IME composition are unit-tested against what the DOM
 specifies, not against a keyboard.
 
 **Dead keys are the least certain of those.** On a German layout `^` is typed as the dead key and
@@ -3829,3 +3826,27 @@ unreachable in a browser, all still compiled and all still live natively:
   those two values stay reachable there.
 
 Whether a gamepad worked in the browser build before this is not known; nobody tried one.
+
+### 11.5 A keyboard test at each of the other live input reads
+
+The same inputs at seed 999 were exercised in Chromium against two assembled builds: main at
+`45f836d` (SDL keyboard) and the page keyboard. The three outcomes agreed; these cases now run in
+`e2e/input.spec.ts`. None uses a replay or injected game state.
+
+- **Multi-turn interruption.** At full health, `h` offers to wait a number of minutes. Left alone,
+  a 9999-minute rest reaches the hostile-creature prompt at tick 2238. In a fresh game, Space
+  during the advancing clock stops the rest before that prompt. This exercises `WaitForKeyEvent`,
+  not a Space typed into a question after the action has ended.
+- **Death to menu.** In wizard mode, detach the head, confirm the death and decline the inventory
+  and message history. The text log contains “Unfortunately you died.” After the fade, a single
+  Space is recorded and the main-menu playlist returns. The animated death screen uses `READ_KEY`,
+  not the usual blocking prompt.
+- **Escape held during auto-play.** Consume Escape in manual auto-play mode and keep it down. Type
+  `~` to enter mode two and `.` for the next AI step. Both games print “I can't wait anymore!”
+  followed by “I can rest now.” There is no Escape event left to consume on that step: it is the
+  held-key read that stops play.
+
+**Auto-play does not advance on its own in mode two on main either.** `AutoPlayModeApply` computes
+`iTimeout` but never passes it to `SetKeyTimeout`. Waiting for the advertised one-second timer on
+main produced no new recorded key in 2.5 seconds. A physical period exercises the stop path without
+repairing this pre-existing gameplay issue as part of the keyboard port.

@@ -207,3 +207,85 @@ test('Alt+Enter is fullscreen, through the page', async ({ page }) => {
     .toBe('frame');
   expect(await Consumed(page)).toEqual([]);
 });
+
+/* Live game states that exercise the keyboard outside the ordinary command prompt (§11.5). */
+
+const Start = ['Enter', 'Enter', 'Enter', 'Enter', 'ArrowLeft', 'ArrowUp', 'Shift+Period'];
+
+async function Tick(page: Page): Promise<number> {
+  const Last = await page.evaluate(() =>
+    new TextDecoder().decode(globalThis.Module.FS?.readFile('/game.jsonl')).trim().split('\n').at(-1));
+
+  return (JSON.parse(Last ?? '{}') as { tick?: number }).tick ?? 0;
+}
+
+async function StartRest(page: Page): Promise<number> {
+  await Boot(page, '?seed=999&trace=/game.jsonl&text=/draw.log');
+  await Press(page, [...Start, 'KeyH', 'Digit9', 'Digit9', 'Digit9', 'Digit9', 'Enter']);
+
+  return Tick(page);
+}
+
+test('a key interrupts a multi-turn action', async ({ page }) => {
+  /* Left alone, the rest ends when something hostile comes into view. */
+
+  await StartRest(page);
+
+  await expect.poll(() => Drew(page, 'Continue resting?')).toBe(true);
+  const Alone = await Tick(page);
+
+  const Began = await StartRest(page);
+
+  await expect.poll(() => Tick(page)).toBeGreaterThan(Began + 100);
+  await page.locator('#canvas').press('Space');
+
+  await expect.poll(() => Drew(page, 'You stop resting.')).toBe(true);
+  const Interrupted = await Tick(page);
+
+  expect(Interrupted).toBeGreaterThan(Began);
+  expect(Interrupted).toBeLessThan(Alone);
+});
+
+test('a key leaves the death screen, for the main menu', async ({ page }) => {
+  const Playlist = () => page.evaluate(() => globalThis.ivanMusic.playlist());
+
+  await Boot(page, '?seed=999&text=/draw.log');
+
+  /* Wizard mode, lose the head, decline to be saved from it, and say no to
+     the inventory and the message history. */
+
+  await Press(page, [...Start, 'Backquote', 'KeyY', 'Digit0', 'KeyH', 'KeyY', 'KeyN', 'KeyN']);
+  await expect.poll(() => Drew(page, 'Unfortunately you died.')).toBe(true);
+  expect(await Playlist()).not.toContain('mainmenu.mid');
+
+  // Let the six-frame fade finish so this press arrives in the animated READ_KEY loop.
+  await page.waitForTimeout(1000);
+  const Before = (await Consumed(page)).length;
+  await page.locator('#canvas').press('Space');
+  await expect.poll(async () => (await Consumed(page)).slice(Before)).toEqual([32]);
+  await expect.poll(Playlist).toContain('mainmenu.mid');
+});
+
+async function Drew(page: Page, text: string): Promise<boolean> {
+  return page.evaluate(needle => new TextDecoder().decode(globalThis.Module.FS?.readFile('/draw.log')).includes(needle), text);
+}
+
+test('holding Escape stops wizard auto-play on the next step', async ({ page }) => {
+  await Boot(page, '?seed=999&text=/draw.log');
+  await Press(page, [...Start, 'Backquote', 'KeyY', 'Shift+Backquote']);
+  await expect.poll(() => Drew(page, "I won't rest!")).toBe(true);
+
+  // Consume the Escape event in mode one. In mode two only its held state can stop a period.
+  const Before = (await Consumed(page)).length;
+  await page.keyboard.down('Escape');
+  try {
+    await expect.poll(async () => (await Consumed(page)).slice(Before)).toEqual([27]);
+    await Press(page, ['Shift+Backquote']);
+    await expect.poll(() => Drew(page, "I can't wait anymore!")).toBe(true);
+    expect(await Drew(page, 'I can rest now.')).toBe(false);
+    await Press(page, ['Period']);
+    await expect.poll(() => Drew(page, 'I can rest now.')).toBe(true);
+  } finally {
+    await page.keyboard.up('Escape');
+  }
+});

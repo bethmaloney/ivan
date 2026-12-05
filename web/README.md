@@ -128,7 +128,7 @@ emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release \
   -DWIZARD=ON -DPORTABLE_BUILD=ON -DWASM_BROWSER=ON
 cmake --build build-web -j$(nproc)
 tools/web/dist.py
-cd web && npm run e2e         # 36s for the current twenty-two
+cd web && npm run e2e
 ```
 
 It runs against an assembled `dist/` served by `tools/web/serve.py`, not a dev
