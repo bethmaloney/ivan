@@ -167,6 +167,21 @@ without opening a dialog; legacy recordings still use the software list and cons
 keys and pointer samples. There is no save-file change. `web/e2e/plain-list.spec.ts` covers the
 actual WASM round trip, including a filtered setting and an alternate command key.
 
+### Story pages
+
+Only the two new-game story pages opt in to `iosystem::StoryPage`, one blocking call per
+page. C++ owns the text and RGB565 color and keeps the original `TextScreen` for native,
+Node/WASM, replays and browser sessions without the page bridge. In the DOM, single newlines
+are the raster's line wraps; blank lines delimit paragraphs. The page reflows those paragraphs
+in the in-game Spectral face over the black playfield. When the prose overflows, wheel, touch,
+Up/Down, Home/End and paging keys scroll it without advancing. Other game keys (including Enter,
+Space and Escape) or Continue advance only the current page. Tab stays local to the dialog.
+
+The modal handoff discards queued input and suppresses held-key repeats across owners. Each
+accepted page writes one canonical Enter to the live recording, which the original raster
+screen consumes on replay. This primitive is for one-page narrative acknowledgements, not
+prompts, animated interludes or status messages.
+
 ### What is measured, and what that does and does not cover
 
 | | |

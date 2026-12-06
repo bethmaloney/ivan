@@ -46,6 +46,7 @@ class iosystem
   static void TextScreen(cfestring&, v2 Disp = ZERO_V2,
                          col16 = 0xFFFF, truth = true,
                          truth = true, bitmapeditor = 0);
+  static void StoryPage(cfestring&, col16 = 0xFFFF);
   static truth IsOnMenu();
   static bool IsInUse();
   static bool AlertConfirmMsg(const char* cMsg,std::vector<festring> vfsCritMsgs = std::vector<festring>(),bool bConfirmMode=true);

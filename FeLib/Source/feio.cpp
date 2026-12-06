@@ -57,6 +57,12 @@
 #include "whandler.h"
 #include "sfx.h"
 
+#ifdef IVAN_WASM_BROWSER
+#include "browsermodal.h"
+#include "harness.h"
+#include "jsonstring.h"
+#endif
+
 #include "dbgmsgproj.h"
 
 #define PENT_WIDTH 70
@@ -128,6 +134,29 @@ void iosystem::TextScreen(cfestring& Text, v2 Disp,
   }
 
   bInUse=false;
+}
+
+void iosystem::StoryPage(cfestring& Text, col16 Color)
+{
+#ifdef IVAN_WASM_BROWSER
+  if(browsermodal::Available())
+  {
+    std::string Snapshot = "{\"color\":" + std::to_string(Color) + ",\"text\":";
+    AppendJSONString(Snapshot, Text.CStr(), Text.GetSize());
+    Snapshot += '}';
+
+    if(browsermodal::Open("story-page", Snapshot.c_str()))
+    {
+      messagecover Cover;
+      browsermodal::Wait();
+      // The next software fade must not start from the prompt behind the story.
+      DOUBLE_BUFFER->ClearToColor(0);
+      harness::RecordKey(KEY_ENTER);
+      return;
+    }
+  }
+#endif
+  TextScreen(Text, ZERO_V2, Color);
 }
 
 /* Returns amount of chars cSF in string sSH */
