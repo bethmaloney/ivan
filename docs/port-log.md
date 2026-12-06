@@ -4195,3 +4195,34 @@ Keep framebuffer parity while native and Node/WASM both draw the software refere
 retirement of that equality check needs separate command and render equality checks, including map
 readback and actual layered presentation in the browser, as described in
 [the WebGL switch plan](webgl-map-switch.md#keep-the-oracles-separate).
+
+### 10.13 The backdrop copy painted pixels its own clear would erase
+
+`area::SendNewDrawRequest()` repaints the background, draws an opaque outline
+and clears the map rectangle before anything presents or reads the result. On
+the browser path, if the WebGL layer is showing and accepts that same sequence,
+copy only the four exterior strips into RGB565. Keep the same full software
+coverage mark, outline, black clear and draw order. Unlike skipping a tile
+replay, this leaves no pixels for fallback to reconstruct or read back.
+
+Three packaged Chromium/SwiftShader replays were matched per row: `7e6309c`
+with WebGL on, the new build with WebGL off, and the new build with WebGL on.
+The game, state, draw and software frame trace hashes matched across each row.
+The counter counts RGB565 pixels **copied by the backdrop blit**, excluding the
+outline and clear; these are not frame-time or GPU-upload savings.
+
+| Recording | Resets | SDL backdrop pixels copied | WebGL backdrop pixels copied | Copies avoided |
+|---|---:|---:|---:|---:|
+| `effects/beams` | 10 | 4,800,000 | 3,681,792 | 1,118,208 |
+| `autoplay-200` | 9 | 4,320,000 | 3,481,344 | 838,656 |
+| `pointer/map-and-menu` | 6 | 2,880,000 | 2,880,000 | 0 |
+| `combat-animation`, 1024×600, dungeon scale 2, DPR 2 | 6 | 3,686,400 | 3,686,400 | 0 |
+
+The first three used 800×600, DPR 1 and visual seed 6818; the stretched run
+used visual seed 991, streamed map commands but had zero WebGL presents. The
+pointer run did not hit a reset while the WebGL layer was showing. The
+`effects/beams` browser regression also loses the context between the SDL
+swap and WebGL composition at the first optimised reset: the sampled SDL
+canvas and software frame, draw and gameplay traces match the SDL-only run.
+Normal map raster, the complete SDL upload and overlay composition remain;
+see [the remaining SDL dependencies](webgl-map-switch.md#proving-a-browser-package-is-sdl-free).

@@ -101,3 +101,56 @@ ignored visual seed, a changed command and a renderer-only defect. Then remove
 the frame trace only after each relevant control fails in the new oracle.
 `draws.jsonl` is not a drop-in for either liveness check
 ([port log §6.10a and §6.10d](port-log.md)).
+
+## The first software raster cut
+
+An area or camera reset copies the decorative backdrop, draws its outline and
+clears the map interior. Once the visible map has presented and WebGL accepts
+the reset, the browser copies only the backdrop outside that clear. The
+outline does not sample the old pixels, and the clear runs before any later
+software work can read them. The resulting RGB565 buffer and coverage are
+unchanged; nothing has to catch up when a context is lost or the player opts
+out. An inactive or failed WebGL layer, active draw capture, or incompatible
+copy geometry uses the original copy. `?mapprofile=on` exposes cumulative
+`ivanMapView.stats().backdrop` reset, copied-pixel and skipped-pixel counts.
+
+**This does not stop replaying normal map commands in software.** The character
+composite reads the in-progress map into scratch, and alpha/effects read the
+destination. After the map window, look/zoom and xBRZ can read the bitmap; the
+cursor, outlines, prompts and other late overlays share it. The coverage mask
+describes software writes, not which underlying pixels software reads. Also,
+the visible layer deliberately falls through to software for uninitialised
+texels, fully covered frames and unsupported composition. Before skipping
+steady-state software raster, make map inputs and retained pixels independent
+of those readers; establish an explicit, complete backdrop/retained-tile
+rebuild and a current source for software composition and fallback. A context
+loss during a draw cannot recover missing data by reading the lost GL context.
+
+## Proving a browser package is SDL-free
+
+These are separate cuts. Skipping a CPU copy doesn't change software frame
+upload, `PrepareBuffer`/`DrawAboveAll` or the SDL2 link:
+
+- **Display and fallback:** replace the SDL window, renderer and RGB565
+  texture in `graphics.cpp` with a page-owned presenter for the remaining
+  software pixels, including menus and fallback, then move sizing, scale,
+  fullscreen, cursor and lifecycle off the SDL display. Keep the explicit
+  browser yield at the present boundary whether or not pixels were uploaded.
+- **Platform loop and timing:** the page queues already supply keyboard,
+  pointer and focus. Browser `whandler.cpp` still initialises/polls SDL
+  events, can handle window/quit and controller events, and uses SDL delays
+  and ticks. Remove those browser dependencies and substitute an explicit
+  asynchronous wait and monotonic presentation clock without changing replay
+  time or the long-action and death-screen yields. Native input can stay SDL.
+- **Software surfaces and headers:** `bitmap.cpp` and `xbrzscale` still use
+  SDL surfaces and pixel formats for zoom/stretch. Replace those before
+  removing browser SDL headers and the remaining SDL keycode/type uses.
+  Audio is already page-owned in the browser; SDL_mixer is not on this link.
+- **Build gate:** the browser linker invocation currently has `-sUSE_SDL=2`.
+  The browser app objects still have undefined `SDL_*` references (inspect
+  with `llvm-nm --undefined-only`, not just stripped WASM exports). Require a
+  clean browser build with no SDL port flag, no SDL headers in compiler
+  dependencies, and no SDL archive in the linker map, from an Emscripten
+  cache that doesn't contain SDL. Run the packaged browser oracle against
+  that artifact; keep the native and Node/WASM reference builds and their
+  replay parity separate.

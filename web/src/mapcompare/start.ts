@@ -29,12 +29,14 @@ export function Start(Use: (View: View) => void, UseProbe: (Runtime: Runtime) =>
   let Requested = Enabled;
   const Bridge: ViewBridge = {
     tracking: () => false,
+    visible: () => false,
     profile: () => IVAN_POSTHOG_KEY ? Telemetry?.active() ?? false : false,
     present: IVAN_POSTHOG_KEY && Telemetry
       ? (_Compatible, _Mask, Upload, Submit, _Frame, Renders = 0) => Telemetry.present(Renders, false, Upload, Submit)
       : () => {},
     stats: () => ({ enabled: Requested, status: State, reason: Reason, visible: false, failure: Failure,
-                    driver: null, renders: 0, presents: 0, crop: null, frames: [] })
+                    driver: null, renders: 0, presents: 0, crop: null, frames: [],
+                    backdrop: { resets: 0, copiedPixels: 0, skippedPixels: 0 } })
   };
 
   async function Load(Event?: MouseEvent): Promise<void> {
