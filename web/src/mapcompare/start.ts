@@ -38,7 +38,8 @@ export function Start(Use: (View: View) => void, UseProbe: (Runtime: Runtime) =>
       : () => {},
     stats: () => ({ enabled: Enabled, status: State, reason: Reason, visible: false, failure: Failure,
                     driver: null, renders: 0, presents: 0, crop: null, frames: [],
-                    backdrop: { resets: 0, copiedPixels: 0, skippedPixels: 0 } })
+                    backdrop: { resets: 0, copiedPixels: 0, skippedPixels: 0 },
+                    lookZoom: { gpuPresents: 0, softwareMapReads: 0, current: null } })
   };
 
   async function Load(): Promise<void> {

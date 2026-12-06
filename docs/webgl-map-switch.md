@@ -181,8 +181,8 @@ need current CPU pixels:
   earlier draws. Beam/particle writes also land between map draws; their
   cleanup requests a tile redraw, and the opt-in oracle compares their result
   against the software bitmap.
-- **After the map:** `game::DrawEverythingNoBlit` samples the cursor tile for
-  look zoom. `graphics::PrepareBuffer` samples the double buffer for stretched
+- **After the map:** look zoom still samples the double buffer when its selected
+  tile cannot be rendered independently (see below). `graphics::PrepareBuffer` samples it for stretched
   regions (including xBRZ). `game::PositionQuestion` help and software lists
   can snapshot and restore the backing bitmap. The HUD, cursor, outlines and
   other overlays still share the prepared frame; coverage tracks where they
@@ -198,6 +198,49 @@ Before omitting ordinary software raster, establish a complete reconstruction
 of the backdrop and retained tiles at an explicit boundary. The first frame
 that needs software composition or fallback must already have a current
 source, including when context loss happens between draw and present.
+
+## Look-mode zoom
+
+The normal look zoom is a 16×16 sample before the look/player cursors are
+painted. Its 6× destination and outline are outside the map crop. When the
+map layer is active, the zoom program samples that same integer WebGL map
+texture directly. Nearest and xBRZ both clamp to the sampled tile, not the
+surrounding map. The xBRZ shader reproduces the original 6× ARGB scaler,
+including the software wrapper's RGBA/ARGB word interpretation and RGB565
+re-quantization; the normal map presenter does not run this shader.
+WebGL high-precision floats cannot reliably resolve ties in the vendored
+double-precision comparisons. The shader leaves near-tie subpixels to the
+independent software base, not to a read of the software map.
+The page retains the selected tile and destination with the committed
+map, so an idle DPR repaint keeps the zoom without a fresh Wasm draw.
+
+The software base must contain the zoom **before** a context is lost, rather
+than reconstruct it after the user's next key. For one selected tile, the
+software interpreter replays the same commands into a private 16×16 bitmap
+at their original alias barriers. It requires a full opaque initialization
+and uses separate scratch for a character composite. No command in that
+replay can sample the CPU map. The existing software stretch reads this
+private tile, so help and other software snapshot consumers still see the
+complete frame. The GPU does not upload the private tile or the scaled pixels.
+Neither rendering the base nor CPU xBRZ has been removed.
+
+An inactive/failed map, a retained or unsupported source tile, and
+software writes touching the source before the zoom keep the normal
+software-map read. A later write overlapping the zoom, including a later
+map effect touching its source, or incompatible final composition suppresses
+the GPU zoom; that includes the current whole-dungeon stretch. The
+software zoom is already underneath in each of those cases.
+
+`ivanMapView.stats().lookZoom` reports GPU zoom presents and the number of
+legacy software-map zoom reads. The packaged browser tests also poison the
+software map tile *after* map replay: neither the GPU zoom nor the independent
+base changes. Forcing the legacy source on the same tile makes the zoom
+green. They also force and retry actual map context loss with look open.
+
+The next bounded effects consumer is `lsquare::DrawParticles`: it already
+sends ten opaque points to WebGL and requests a strong tile redraw to erase
+them. It needs an independent proof of the last software frame and cleanup
+ordering across its optional immediate present, before removing its CPU writes.
 
 ## Proving a browser package is SDL-free
 

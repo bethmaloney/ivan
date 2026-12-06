@@ -98,10 +98,10 @@ test('the two story pages use game typography and take exactly one dismissal eac
     const Frame = globalThis.ivanFrame;
     const Present = Frame.present;
     const First = { clean: false };
-    Frame.present = (Pixels, Width, Height, Linear) => {
+    Frame.present = (Pixels, Width, Height) => {
       Frame.present = Present;
       First.clean = !Pixels.subarray(0, Width * 90).some(Boolean);
-      return Present(Pixels, Width, Height, Linear);
+      return Present(Pixels, Width, Height);
     };
     return First;
   });

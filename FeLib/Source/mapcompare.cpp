@@ -74,10 +74,12 @@ EM_JS(int, IvanMapViewProfile, (), {
 
 EM_JS(void, IvanMapViewPresent,
       (int Compatible, const void* Mask, int Length, double Page, double Frame,
-       unsigned Renders, unsigned Backdrops, double BackdropCopied, double BackdropSkipped), {
+       unsigned Renders, unsigned Backdrops, double BackdropCopied, double BackdropSkipped,
+       unsigned LookReads, int SX, int SY, int X, int Y, int W, int H, int Factor, int XBRZ), {
   var View = globalThis.ivanMapView;
   if(View) View.present(Compatible, HEAPU8.subarray(Mask >>> 0, (Mask >>> 0) + Length),
-                        Page, Frame, Renders >>> 0, Backdrops >>> 0, BackdropCopied, BackdropSkipped);
+                        Page, Frame, Renders >>> 0, Backdrops >>> 0, BackdropCopied, BackdropSkipped,
+                        LookReads >>> 0, Factor ? [SX, SY, X, Y, W, H, Factor, !!XBRZ] : null);
 });
 
 namespace
@@ -90,6 +92,10 @@ namespace
   bool FullyCovered;
   unsigned Backdrops;
   double BackdropCopied, BackdropSkipped;
+  v2 LookSource, LookDest, LookSize;
+  int LookFactor;
+  bool LookXBRZ;
+  unsigned LookMapReads;
 
   int Role(const bitmap* Bitmap)
   {
@@ -120,6 +126,9 @@ const bitmap* mapview::CoverageTarget = nullptr;
 
 void mapview::Mark(int X, int Y, int W, int H)
 {
+  if(LookFactor && X < LookDest.X + LookSize.X * LookFactor && X + W > LookDest.X
+     && Y < LookDest.Y + LookSize.Y * LookFactor && Y + H > LookDest.Y)
+    LookFactor = 0;
   if(FullyCovered)
     return;
 
@@ -138,14 +147,19 @@ void mapview::Mark(int X, int Y, int W, int H)
 void mapview::CoverAll(const bitmap* Target)
 {
   if(Target && Target == CoverageTarget)
+  {
     FullyCovered = true;
+    LookFactor = 0;
+  }
 }
 
 void mapview::Present(bool Compatible, double Page, double Frame, ulong Renders)
 {
   IvanMapViewPresent(Compatible && CoverageTarget && !FullyCovered, SoftwareCoverage.data(),
                      SoftwareCoverage.size(), Page, Frame, Renders,
-                     Backdrops, BackdropCopied, BackdropSkipped);
+                     Backdrops, BackdropCopied, BackdropSkipped,
+                     LookMapReads, LookSource.X, LookSource.Y, LookDest.X, LookDest.Y,
+                     LookSize.X, LookSize.Y, LookFactor, LookXBRZ);
 }
 
 bool mapview::Profile()
@@ -195,6 +209,51 @@ void mapcompare::Cut(const char* Reason)
 bool mapcompare::IsTile(const bitmap* Bitmap)
 {
   return Bitmap == Tile;
+}
+
+bool mapcompare::Visible()
+{
+  return IvanMapViewVisible();
+}
+
+bool mapcompare::LookSourceUncovered(const bitmap* Target, v2 Origin, v2 Size)
+{
+  if(Target != mapview::CoverageTarget || FullyCovered)
+    return false;
+  const v2 From = Origin - MapOrigin, End = From + Size;
+  if(From.X < 0 || From.Y < 0 || End.X > MapExtent.X || End.Y > MapExtent.Y)
+    return false;
+  for(int Y = From.Y; Y < End.Y; ++Y)
+  {
+    const auto* Row = SoftwareCoverage.data() + Y * MapExtent.X;
+    if(std::any_of(Row + From.X, Row + End.X, [](unsigned char Pixel) { return Pixel != 0; }))
+      return false;
+  }
+  return true;
+}
+
+void mapcompare::LookZoom(v2 Source, v2 Dest, v2 Extent, int Factor, bool XBRZ, bool Independent)
+{
+  if(!Independent)
+  {
+    ++LookMapReads;
+    return;
+  }
+  const v2 End = Dest + Extent * Factor;
+  const v2 MapEnd = MapOrigin + MapExtent;
+  if(Dest.X < 0 || Dest.Y < 0 || End.X > Map->GetSize().X || End.Y > Map->GetSize().Y
+     || (Dest.X < MapEnd.X && End.X > MapOrigin.X && Dest.Y < MapEnd.Y && End.Y > MapOrigin.Y))
+    return;
+  LookSource = Source;
+  LookDest = Dest;
+  LookSize = Extent;
+  LookFactor = Factor;
+  LookXBRZ = XBRZ;
+}
+
+void mapcompare::ClearLookZoom()
+{
+  LookFactor = 0;
 }
 
 void mapcompare::End()
@@ -259,6 +318,8 @@ void mapcompare::Backing(const char* Op, const bitmap* Source, cblitdata& Data, 
   if(!TrackingBacking(Data.Bitmap))
     return;
 
+  if(!SoftwareOverlay)
+    ClearLookZoom();
   SendDraw(Op, Source, Data.Bitmap, Data.Src, Data.Dest, Data.Border,
            Data.Luminance, Data.MaskColor, Data.CustomData, SoftwareOverlay ? 2 : 1);
 }
@@ -267,7 +328,19 @@ void mapcompare::Effect(const char* Kind, v2 Origin, const v2* Points, int Count
 {
   static_assert(sizeof(v2) == 2 * sizeof(int) && offsetof(v2, Y) == sizeof(int), "effect points are two ints");
   if(Count)
+  {
+    if(LookFactor)
+      for(int I = 0; I < Count; ++I)
+      {
+        const v2 At = Origin + Points[I] - LookSource;
+        if(At.X >= 0 && At.Y >= 0 && At.X < LookSize.X && At.Y < LookSize.Y)
+        {
+          ClearLookZoom();
+          break;
+        }
+      }
     IvanMapCompareEffect(Kind, Origin.X, Origin.Y, Points, Count, Color, Pixels(Map->GetImage()));
+  }
 }
 
 void mapcompare::Finish(ulong Renders, ulong Commands)

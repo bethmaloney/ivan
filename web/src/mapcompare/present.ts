@@ -1,5 +1,7 @@
 import { Link, Require } from './renderer.ts';
 import type { Rect, Renderer, Timings } from './renderer.ts';
+import { ZoomPresenter } from './lookzoom.ts';
+import type { LookZoom } from './lookzoom.ts';
 
 const Fragment = `#version 300 es
 precision highp float;
@@ -37,7 +39,8 @@ export function Presenter(GPU: Renderer, Time?: Timings) {
   });
 
   let MaskW = 0, MaskH = 0;
-  return (Crop: Rect, Coverage: Uint8Array | null, Width: number, Height: number): void => {
+  let Zoom: ReturnType<typeof ZoomPresenter> | null | undefined;
+  return (Crop: Rect, Coverage: Uint8Array | null, Width: number, Height: number, Look: LookZoom | null): boolean => {
     const Start = Time ? performance.now() : 0;
     GL.activeTexture(GL.TEXTURE1);
     GL.bindTexture(GL.TEXTURE_2D, Mask);
@@ -67,6 +70,15 @@ export function Presenter(GPU: Renderer, Time?: Timings) {
       GL.uniform2f(OutputSize, Width, Height);
       GL.drawArrays(GL.TRIANGLES, 0, 3);
     });
+    if(Look && Zoom === undefined) {
+      try {
+        Zoom = ZoomPresenter(GPU);
+      } catch {
+        Zoom = null;
+      }
+    }
+    if(Look)
+      Zoom?.(Look, Width, Height);
     const Error_ = GL.getError();
     Require(!GL.isContextLost(), 'WebGL2 context lost; toggle WebGL off and on to retry');
     Require(Error_ === GL.NO_ERROR, `WebGL2 presentation failed (0x${Error_.toString(16)})`);
@@ -74,5 +86,6 @@ export function Presenter(GPU: Renderer, Time?: Timings) {
       Time.upload += Uploaded - Start;
       Time.submit += performance.now() - Uploaded;
     }
+    return !!Look && !!Zoom;
   };
 }
