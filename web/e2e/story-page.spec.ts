@@ -120,6 +120,7 @@ test('the two story pages use game typography and take exactly one dismissal eac
 
 test('narrow story pages reflow, scroll without advancing, and continue with a pointer', async ({ page }) => {
   await Begin(page);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const WideLines = await Lines(Text(page).locator('p').first());
   await page.setViewportSize({ width: 320, height: 600 });
   await expect.poll(() => Story(page).boundingBox()).toEqual(await page.locator('#canvas').boundingBox());
