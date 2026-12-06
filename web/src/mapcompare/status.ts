@@ -1,7 +1,7 @@
 export type Status = 'off' | 'unavailable' | 'loading' | 'idle' | 'active' | 'software' | 'failed';
 
 const Labels: Record<Status, string> = {
-  off: 'WebGL off · SDL',
+  off: 'WebGL off · software frame',
   unavailable: 'WebGL unavailable',
   loading: 'WebGL loading · software frame',
   idle: 'WebGL on · waiting for a map',

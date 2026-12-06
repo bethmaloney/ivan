@@ -12,9 +12,8 @@ export { Renderer, UnsupportedDraw } from './renderer.ts';
 const NoPixels = new Uint8Array(0);
 
 export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
-  const SDL = document.querySelector<HTMLCanvasElement>('#canvas');
-  const Base = document.querySelector('#software-canvas') ?? SDL;
-  const Allowed = !!SDL && Available();
+  const Base = document.querySelector('#frame-spare');
+  const Allowed = !!Base && Available();
   const Profile = Query.Setting('mapprofile') === 'on';
   const Timing = Profile || !!(IVAN_POSTHOG_KEY && Telemetry);
   let Failure: string | null = null;
@@ -23,12 +22,13 @@ export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
   let Present: ReturnType<typeof Presenter> | null = null;
   let Format = '';
   let Crop: Rect | null = null;
+  let CommittedCrop: Rect | null = null;
   let Ready = false;
   let Renders = 0;
   let Presents = 0;
   let Backdrop = { resets: 0, copiedPixels: 0, skippedPixels: 0 };
   const GL: Timings = { upload: 0, submit: 0 };
-  const Frames: { visible: boolean; sdlUpload: number; sdlSubmit: number; glUpload: number;
+  const Frames: { visible: boolean; glUpload: number;
                   glSubmit: number; pageBase: number | null; presentCpu: number; interval: number }[] = [];
   let Last = 0;
   let Reported: Status | undefined;
@@ -68,6 +68,7 @@ export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
     GPU?.close();
     GPU = null;
     Present = null;
+    CommittedCrop = null;
     Ready = false;
   }
 
@@ -82,6 +83,33 @@ export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
 
   Update();
 
+  function Paint(Rect: Rect | null, Mask: Uint8Array | null): boolean {
+    if(!Canvas || !Present)
+      return false;
+    const [W, H] = globalThis.ivanFrame.mapSize();
+    const Visible = !!Rect && W > 0 && H > 0;
+    if(Visible) {
+      if(Canvas.width !== W)
+        Canvas.width = W;
+      if(Canvas.height !== H)
+        Canvas.height = H;
+      Present(Rect, Mask, W, H);
+      Presents++;
+    }
+    Canvas.hidden = !Visible;
+    Update();
+    return Visible;
+  }
+
+  addEventListener('ivan-frame-size', () => {
+    try {
+      // Reuse the committed GPU map and mask; no Wasm call from a DOM listener.
+      Paint(CommittedCrop, null);
+    } catch(Error_) {
+      Fail(Error_);
+    }
+  });
+
   const Stream = {
     firstRender(): number {
       return Enabled && Allowed && !Failure ? -2 : -1;
@@ -89,9 +117,10 @@ export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
 
     begin(_Render: number, W: number, H: number, TW: number, TH: number, Planes: number,
           _World: number, X: number, Y: number, Width: number, Height: number): boolean {
-      if(Stream.firstRender() !== -2 || !SDL)
+      if(Stream.firstRender() !== -2 || !Base)
         return false;
       Ready = false;
+      CommittedCrop = null;
       let Creating = false;
       try {
         Crop = [X, Y, Width, Height];
@@ -107,13 +136,11 @@ export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
           New.className = 'map-view';
           New.hidden = true;
           New.setAttribute('aria-hidden', 'true');
-          New.width = SDL.width;
-          New.height = SDL.height;
           New.addEventListener('webglcontextlost', () => {
             if(Canvas === New)
               Fail('WebGL2 context lost; toggle WebGL off and on to retry', IVAN_POSTHOG_KEY ? 'context_loss' : undefined);
           });
-          Base?.after(New);
+          Base.after(New);
           Canvas = New;
           GPU = new Renderer([W, H], [TW, TH], !!(Planes & 1), 'exact', New, Timing ? GL : undefined);
           Present = Presenter(GPU, Timing ? GL : undefined);
@@ -191,35 +218,24 @@ export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
     visible(): boolean { return !!Canvas && !Canvas.hidden && !!GPU && !GPU.gl.isContextLost(); },
     profile(): boolean { return Profile || !!(IVAN_POSTHOG_KEY && Telemetry?.active()); },
 
-    present(Compatible: number, Mask: Uint8Array, Upload: number, Submit: number, Frame: number, Renders = 0,
-            Resets = 0, CopiedPixels = 0, SkippedPixels = 0, Page = -1): void {
+    present(Compatible: number, Mask: Uint8Array, Page: number, Frame: number, Renders = 0,
+            Resets = 0, CopiedPixels = 0, SkippedPixels = 0): void {
       if(Profile && Resets !== Backdrop.resets)
         Backdrop = { resets: Resets, copiedPixels: CopiedPixels, skippedPixels: SkippedPixels };
       let Visible = false;
       const Start = Profile ? performance.now() : 0;
-      if(Canvas && SDL && Present && Crop && Ready) {
-        try {
-          if(Compatible) {
-            if(Canvas.width !== SDL.width)
-              Canvas.width = SDL.width;
-            if(Canvas.height !== SDL.height)
-              Canvas.height = SDL.height;
-            Present(Crop, Mask, Canvas.width, Canvas.height);
-            Presents++;
-            Visible = true;
-          }
-          Canvas.hidden = !Visible;
-          Update();
-        } catch(Error_) {
-          Fail(Error_);
-        }
+      try {
+        Visible = Paint(Page >= 0 && Compatible && Ready ? Crop : null, Mask);
+        CommittedCrop = Visible ? Crop : null;
+      } catch(Error_) {
+        Fail(Error_);
       }
       if(IVAN_POSTHOG_KEY)
-        Telemetry?.present(Renders, Visible, Upload + (Visible ? GL.upload : 0), Submit + (Visible ? GL.submit : 0), Page);
+        Telemetry?.present(Renders, Visible, GL.upload, GL.submit, Page);
       if(Profile) {
         if(Frames.length < 4096) {
           const Now = performance.now();
-          Frames.push({ visible: Visible, sdlUpload: Upload, sdlSubmit: Submit, glUpload: GL.upload,
+          Frames.push({ visible: Visible, glUpload: GL.upload,
                         glSubmit: GL.submit, pageBase: Page >= 0 ? Page : null,
                         presentCpu: Frame + Now - Start, interval: Last ? Now - Last : 0 });
           Last = Now;

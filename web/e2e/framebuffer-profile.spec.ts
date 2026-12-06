@@ -10,13 +10,6 @@ test.use({
   }
 });
 
-interface FrameStats {
-  route: 'page' | 'sdl' | null;
-  pagePresents: number;
-  sdlPresents: number;
-  samples: { convert: number; paint: number }[];
-}
-
 function Stats(Values: number[]) {
   const Sorted = Values.toSorted((A, B) => A - B);
   return {
@@ -33,7 +26,7 @@ test('profile matched software and map presentation workloads', async ({ context
   const Corpus = 'autoplay-200';
   const Recording = await RecordingFor(Corpus);
   const Runs = [];
-  for(const Name of ['sdl', 'page-software', 'page-webgl'] as const) {
+  for(const Name of ['page-opt-out', 'page-software', 'page-webgl'] as const) {
     const Page = await context.newPage();
     if(Name === 'page-software')
       await RefuseMap(Page);
@@ -42,36 +35,33 @@ test('profile matched software and map presentation workloads', async ({ context
       timeout: 60_000
     });
     const Start = performance.now();
-    await Replay(Page, `webgl=${Name === 'sdl' ? 'off' : 'on'}&mapprofile=on&wipesaves&visual-seed=6818`
+    await Replay(Page, `webgl=${Name === 'page-opt-out' ? 'off' : 'on'}&mapprofile=on&wipesaves&visual-seed=6818`
       + '&trace=/game&state-trace=/state', Recording);
     const End = (await Finished).text();
     const Elapsed = performance.now() - Start;
     await expect(Page.locator('#fault')).toBeHidden();
     const { map, frame, traces } = await Page.evaluate(() => ({
       map: globalThis.ivanMapView.stats(),
-      frame: (globalThis as typeof globalThis & { ivanFrame: { stats(): FrameStats } }).ivanFrame.stats(),
+      frame: globalThis.ivanFrame.stats(),
       traces: ['/game', '/state'].map(Path => new TextDecoder().decode(globalThis.Module.FS?.readFile(Path)))
     }));
     await Page.close();
 
-    const SDL = Name === 'sdl';
-    expect(frame.route).toBe(SDL ? 'sdl' : 'page');
-    expect(SDL ? frame.pagePresents : frame.sdlPresents).toBe(0);
-    expect(SDL ? frame.sdlPresents : frame.pagePresents).toBeGreaterThan(0);
+    expect(frame.route).toBe('canvas2d');
+    expect(frame.sparePresents).toBe(0);
+    expect(frame.primaryPresents).toBeGreaterThan(0);
     expect(map.frames.length).toBeGreaterThan(0);
     if(Name === 'page-webgl')
       expect(map.presents).toBeGreaterThan(0);
     if(Name === 'page-software')
       expect(map.failure).toContain('WebGL2 unavailable');
     const Summary = {
-      corpus: Corpus, name: Name, replay: End, elapsedMs: Elapsed, pagePresents: frame.pagePresents,
-      sdlPresents: frame.sdlPresents, mapPresents: map.presents, mapDriver: map.driver,
+      corpus: Corpus, name: Name, replay: End, elapsedMs: Elapsed, primaryPresents: frame.primaryPresents,
+      sparePresents: frame.sparePresents, mapPresents: map.presents, mapDriver: map.driver,
       gameAndStateSHA256: traces.map(Trace => createHash('sha256').update(Trace).digest('hex')),
       pageConvert: Stats(frame.samples.map(Sample => Sample.convert)),
       pagePaint: Stats(frame.samples.map(Sample => Sample.paint)),
       presentCpu: Stats(map.frames.map(Sample => Sample.presentCpu)),
-      sdlUpload: Stats(map.frames.map(Sample => Sample.sdlUpload)),
-      sdlSubmit: Stats(map.frames.map(Sample => Sample.sdlSubmit)),
       mapUpload: Stats(map.frames.filter(Sample => Sample.visible).map(Sample => Sample.glUpload)),
       mapSubmit: Stats(map.frames.filter(Sample => Sample.visible).map(Sample => Sample.glSubmit))
     };

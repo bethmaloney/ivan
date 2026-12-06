@@ -9,7 +9,7 @@ Native and Node/WASM stay headless references.
 
 1. **Give the map its own surface.** Keep C++ in charge of camera coordinates,
    dirty tiles, visibility, sprite construction and visual RNG. Define the
-   map rect, map reset/resize and retained-tile lifetime explicitly. The SDL
+   map rect, map reset/resize and retained-tile lifetime explicitly. The C++
    double buffer lets map drawing pick up cursor ink written between windows;
    in the new composition the cursor belongs above the map, not in its backing
    texture. Preserve effect order (points and beam geometry can arrive between
@@ -44,14 +44,14 @@ Native and Node/WASM stay headless references.
 On an interactive browser visit, `?webgl=on` or `?webgl=off` wins for this page
 load, then an existing saved choice, then the WebGL default. The **WebGL**
 button switches live and is the only action that remembers a choice for this
-origin. This also picks the software-frame presenter: on uses Canvas 2D from
-the first frame, off uses SDL. The separate WebGL module normally isn't loaded
-when opted out; `?mapprofile=on` can load it to time SDL
+origin. Canvas 2D presents the complete software frame from startup in both
+modes. The separate WebGL module normally isn't loaded when opted out;
+`?mapprofile=on` can load it to time the presentation pipeline
 without creating a map context. Otherwise the map context is first requested
 when an enabled map actually draws, not at the menu.
 
 `?headless` and `?page=off` keep the visible map disabled. Browser `?replay=…`
-retains the previous policy: SDL with no selection, with WebGL available by
+defaults to the software frame with no selection, with WebGL available by
 query or saved choice on a non-headless replay (for example, for a paired
 timing run). Active `?mapcompare=...` instead loads the same interpreter before
 starting the replay for the independent, read-back oracle. `?mapcompare=off`
@@ -82,34 +82,32 @@ After `PrepareBuffer()` completes xBRZ/stretch and draw-above-all, the browser
 hands the finished, contiguous RGB565 pixels to the page synchronously. A
 reused `ImageData` and RGB565 lookup table expand into opaque RGBA using the
 SDL port's byte expansion, including its separate rounding of the green bits.
-Canvas 2D submits the image directly at 1:1. If SDL's backing size differs
-(high DPI or display scale), a staging canvas feeds `drawImage` with the
-configured nearest/linear filtering; all layers still share the existing CSS
-rectangle. This trades a full-frame CPU conversion and paint for a simple path
+Canvas 2D submits the image directly at 1:1. At a different backing size
+(logical size × display scale × device pixel ratio), a staging canvas feeds
+`drawImage` with the configured nearest/linear filtering. CSS fits the same
+aspect ratio to the viewport, including letterboxing in fullscreen. This
+trades a full-frame CPU conversion and paint for a simple path
 with no WebGL context or framebuffer readback. Canvas 2D linear filtering need
 not round identically to SDL's GL sampler.
 
-An accepted page frame skips SDL texture lock/update, clear, copy and swap.
-Map-module failure or loss only removes the separate map canvas; the entire
-current software frame is already underneath. If Canvas 2D itself cannot paint,
-the program still tries the SDL presenter. Loss or restoration of the 2D context
-also queues a resubmit so that recovery does not wait for game input. The SDL
-base remains the layout and input canvas even when covered by the two pointer-transparent layers. It
-still owns browser window setup, display sizing/fullscreen, the SDL renderer
-and streaming texture; SDL event/timing and xBRZ surfaces are also still
-linked. Nothing changes in the native or Node/WASM presentation.
+Map-module failure or loss removes only the separate map canvas; the entire
+software frame is already underneath. If the primary 2D context cannot paint,
+the page tries a spare 2D canvas without moving focus or changing the pointer
+target. Context restoration and DPR changes repaint the retained RGBA image
+even on a static screen, without re-entering Wasm; a visible map can recompose
+with its committed GPU mask. A browser unable to supply either 2D context
+cannot display the software frame until a context becomes available. Browser
+fullscreen needs a user activation; a desktop startup preference cannot enter it.
 
-The live switch keeps one RGB565 snapshot (960,000 bytes at 800×600) of the
-last submitted frame. An input poll can present it on the new path even
-while the game is waiting on a static screen. The old surface stays visible
-until the new base is painted or swapped, without re-running C++ composition
-or recording a new game frame. The explicit browser yield still runs once
-after each regular game present, whichever branch painted it.
+There is no browser SDL video/event initialization or SDL swap. The explicit
+browser yield still runs once per game present, even if no pixels were painted.
+Native and Node/WASM keep their reference path.
 
-For verification, `ivanFrame.stats()` counts successful page and SDL presents
-at the two mutually exclusive call sites. `?mapprofile=on` also records page
-conversion/paint CPU samples and separates `pageBase` from `sdlUpload`,
-`sdlSubmit` and the map timings. These are CPU-side stage times, not GPU
+`ivanFrame.stats()` counts successful paints on the primary and spare canvases.
+`?mapprofile=on` records CPU conversion/paint and separates `pageBase` from
+the map timings. Analytics reports Canvas 2D without a GPU driver or a map
+upload measurement; visible WebGL draws report the actual map driver. These
+are CPU-side stage times, not GPU
 completion or compositor latency. See the packaged framebuffer tests for
 the independent browser-pixel oracle.
 
@@ -189,9 +187,9 @@ need current CPU pixels:
   can snapshot and restore the backing bitmap. The HUD, cursor, outlines and
   other overlays still share the prepared frame; coverage tracks where they
   write, not where any of them read.
-- **At present and on restore:** SDL uploads and swaps the complete prepared
+- **At present and on restore:** Canvas 2D paints the complete prepared
   frame first. WebGL can expose those pixels for uninitialised texels, full
-  software coverage and incompatible frames, or leave all of SDL visible on
+  software coverage and incompatible frames, or leave the software frame visible on
   loss/opt-out. Retry rebuilds the GPU map through subsequent dirty draws; it
   does not read a lost context, upload a stored map, or suspend software in
   the meantime.
@@ -206,17 +204,12 @@ source, including when context loss happens between draw and present.
 These are separate cuts. Skipping a CPU copy doesn't change software frame
 upload, `PrepareBuffer`/`DrawAboveAll` or the SDL2 link:
 
-- **Display and fallback:** replace the SDL window, renderer and RGB565
-  texture in `graphics.cpp` with a page-owned presenter for the remaining
-  software pixels, including menus and fallback, then move sizing, scale,
-  fullscreen, cursor and lifecycle off the SDL display. Keep the explicit
-  browser yield at the present boundary whether or not pixels were uploaded.
-- **Platform loop and timing:** the page queues already supply keyboard,
-  pointer and focus. Browser `whandler.cpp` still initialises/polls SDL
-  events, can handle window/quit and controller events, and uses SDL delays
-  and ticks. Remove those browser dependencies and substitute an explicit
-  asynchronous wait and monotonic presentation clock without changing replay
-  time or the long-action and death-screen yields. Native input can stay SDL.
+- **Display and events (done):** the page owns the finished software frame,
+  sizing and fullscreen, along with keyboard, pointer and focus. The browser
+  path no longer creates SDL display objects or polls SDL events.
+- **Timing:** the browser still uses SDL delays and ticks. Replace these
+  with asynchronous waits and a monotonic clock without changing replay time
+  or the long-action and death-screen yields. Native input can stay SDL.
 - **Software surfaces and headers:** `bitmap.cpp` and `xbrzscale` still use
   SDL surfaces and pixel formats for zoom/stretch. Replace those before
   removing browser SDL headers and the remaining SDL keycode/type uses.

@@ -14,15 +14,13 @@ function LoadMap(): Promise<typeof import('./view.ts')> {
   return import(Path);
 }
 
-export function Start(EnableFrame: (Enabled: boolean) => void,
-                      Use: (View: View) => void, UseProbe: (Runtime: Runtime) => void,
+export function Start(Use: (View: View) => void, UseProbe: (Runtime: Runtime) => void,
                       Telemetry?: MapTelemetry): ViewBridge {
   const Button = document.querySelector<HTMLButtonElement>('#webgl-map')!;
   const Allowed = Available();
   const Profile = Query.Setting('mapprofile') === 'on';
   const Choice = Allowed ? Selection() : null;
   let Enabled = Choice === 'on';
-  EnableFrame(Enabled);
   if(IVAN_POSTHOG_KEY && Choice === 'off')
     Telemetry?.fallback('opt_out');
   let State: Status = Allowed ? 'off' : 'unavailable';
@@ -35,8 +33,8 @@ export function Start(EnableFrame: (Enabled: boolean) => void,
     visible: () => false,
     profile: () => IVAN_POSTHOG_KEY ? Telemetry?.active() ?? false : false,
     present: IVAN_POSTHOG_KEY && Telemetry
-      ? (_Compatible, _Mask, Upload, Submit, _Frame, Renders = 0, _Resets, _Copied, _Skipped, Page = -1) =>
-          Telemetry.present(Renders, false, Upload, Submit, Page)
+      ? (_Compatible, _Mask, Page, _Frame, Renders = 0) =>
+          Telemetry.present(Renders, false, 0, 0, Page)
       : () => {},
     stats: () => ({ enabled: Enabled, status: State, reason: Reason, visible: false, failure: Failure,
                     driver: null, renders: 0, presents: 0, crop: null, frames: [],
@@ -94,7 +92,6 @@ export function Start(EnableFrame: (Enabled: boolean) => void,
   Button.addEventListener('click', Event => {
     Enabled = !Enabled;
     Select(Enabled);
-    EnableFrame(Enabled);
     Button.setAttribute('aria-pressed', String(Enabled));
     if(View)
       View.enable(Enabled);
