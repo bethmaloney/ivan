@@ -1,3 +1,4 @@
+import { IsApplePlatform, Key, Translate } from '../input/keys.ts';
 import * as Query from '../platform/query.ts';
 import { MessageHistory } from './message-history.ts';
 import * as MessageLog from './message-log.ts';
@@ -76,6 +77,26 @@ export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => 
         const Model = JSON.parse(Snapshot) as PlainListSnapshot;
         Layout = Model.layout;
         View = PlainList(Title, Body, Model, Finish);
+      } else if(Screen === 'high-score-notice') {
+        Title.textContent = 'Highscores';
+        const Text = document.createElement('p');
+        Text.className = 'history-hint';
+        Text.tabIndex = -1;
+        Text.textContent = JSON.parse(Snapshot) as string;
+        Body.replaceChildren(Text);
+        const Apple = IsApplePlatform();
+        View = {
+          focus: () => Text.focus({ preventScroll: true }),
+          dismiss: () => 'dismissed',
+          key(E) {
+            const [Code] = Translate(E, Apple).keys;
+            if(Code === undefined || Code === Key.Tab)
+              return false;
+            if(!E.repeat)
+              Finish('dismissed');
+            return true;
+          }
+        };
       } else
         return false;
 

@@ -16,8 +16,38 @@
 #include "feio.h"
 #include "femath.h"
 
+#ifdef IVAN_WASM_BROWSER
+#include "browsermodal.h"
+#include "harness.h"
+#include "jsonstring.h"
+#include "messagecover.h"
+#endif
+
 /* Increment this if changes make highscores incompatible */
 #define HIGH_SCORE_VERSION 129
+
+namespace
+{
+  void DrawScoreNotice(cfestring& Text)
+  {
+#ifdef IVAN_WASM_BROWSER
+    if(browsermodal::Available())
+    {
+      std::string Snapshot;
+      AppendJSONString(Snapshot, Text.CStr(), Text.GetSize());
+
+      if(browsermodal::Open("high-score-notice", Snapshot.c_str()))
+      {
+        messagecover Cover;
+        browsermodal::Wait();
+        harness::RecordKey(KEY_ESC);
+        return;
+      }
+    }
+#endif
+    iosystem::TextScreen(Text);
+  }
+}
 
 cfestring& highscore::GetEntry(int I) const { return Entry[I]; }
 long highscore::GetScore(int I) const { return Score[I]; }
@@ -68,14 +98,13 @@ void highscore::Draw() const
 {
   if(Score.empty())
   {
-    iosystem::TextScreen(CONST_S("There are no entries yet. "
-                                 "Play a game to correct this."));
+    DrawScoreNotice(CONST_S("There are no entries yet. Play a game to correct this."));
     return;
   }
 
   if(GetVersion() != HIGH_SCORE_VERSION)
   {
-    iosystem::TextScreen(CONST_S("The highscore file is for another version of IVAN."));
+    DrawScoreNotice(CONST_S("The highscore file is for another version of IVAN."));
     return;
   }
 
@@ -96,7 +125,7 @@ void highscore::Draw() const
 
   List.SetFlags(FADE);
   List.SetPageLength(20);
-  List.Draw();
+  List.DrawPlain();
 }
 
 void highscore::Save(cfestring& File) const
