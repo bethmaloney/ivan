@@ -1,0 +1,95 @@
+.main-menu {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  justify-items: center;
+  container-type: size;
+  overflow: auto;
+  background: #000;
+  color: #ddd;
+}
+
+.main-menu-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.main-menu h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.main-menu-actions {
+  grid-row: 2;
+  z-index: 1;
+  width: min(76%, 19rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: rgb(0 0 0 / .85);
+  border-block: 1px solid #373032;
+}
+
+.main-menu-actions button {
+  display: flex;
+  align-items: baseline;
+  width: 100%;
+  gap: .8em;
+  padding: .18em .9em;
+  min-height: 24px;
+  border: 0;
+  border-radius: 0;
+  border-block: 1px solid transparent;
+  color: inherit;
+  font: 500 clamp(1rem, 4.6cqh, 1.7rem) / 1.15 'Spectral', Georgia, serif;
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+}
+
+.main-menu-actions button span {
+  color: #b18f92;
+  font: .64em 'IBM Plex Mono', monospace;
+}
+
+.main-menu-actions .main-menu-highlight,
+.main-menu-actions button:focus-visible {
+  color: #fff;
+  background: #241416;
+  border-block-color: #664449;
+}
+
+.main-menu-actions button:focus-visible {
+  outline: 1px solid #d9b2b5;
+  outline-offset: -2px;
+}
+
+.main-menu footer {
+  grid-row: 3;
+  z-index: 1;
+  align-self: end;
+  justify-self: stretch;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: .5em;
+  padding: .6em .8em;
+  font: clamp(.6rem, 2.2cqh, .8rem) / 1.2 'IBM Plex Mono', monospace;
+  white-space: pre-line;
+}
+
+.main-menu footer p {
+  margin: 0;
+  padding: .2em;
+  background: #000;
+}

@@ -8,7 +8,7 @@ namespace browsermodal
 {
   bool Available();
   bool Open(const char* Screen, const char* Snapshot);
-  felistresult Wait();
+  felistresult Wait(void (*OnFocus)(int) = nullptr);
 }
 #endif
 
