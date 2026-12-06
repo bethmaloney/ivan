@@ -1,10 +1,13 @@
 import * as Query from '../platform/query.ts';
 import { MessageHistory } from './message-history.ts';
 import * as MessageLog from './message-log.ts';
+import { PlainList, type PlainListSnapshot } from './plain-list.ts';
 
 export interface ModalView {
   focus(): void;
   key(E: KeyboardEvent): boolean;
+  dismiss(): IvanModalResult;
+  middleClick?: boolean;
 }
 
 export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => void): void {
@@ -20,11 +23,22 @@ export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => 
     return;
 
   let View: ModalView | undefined;
-  let Result: ReturnType<IvanModal['takeResult']>;
-  const Dismiss = () => { Result ??= 'dismissed'; };
+  let Result: IvanModalResult | undefined;
+  let Layout: PlainListSnapshot['layout'] | undefined;
+  const Finish = (Value: IvanModalResult) => { Result ??= Value; };
+  const Dismiss = () => { if(View) Finish(View.dismiss()); };
   const Place = () => {
-    const { x, y, width } = Canvas.getBoundingClientRect();
+    const { x, y, width, height } = Canvas.getBoundingClientRect();
     Dialog.style.cssText = `--frame-x:${x}px;--frame-y:${y}px;--frame-w:${width}px`;
+    if(Layout) {
+      const ScaleX = width / Layout.frameWidth;
+      const ScaleY = height / Layout.frameHeight;
+      Dialog.style.setProperty('--list-x', `${x + Layout.x * ScaleX}px`);
+      Dialog.style.setProperty('--list-y', `${y + Layout.y * ScaleY}px`);
+      Dialog.style.setProperty('--list-width', `${Layout.width * ScaleX}px`);
+      Dialog.style.setProperty('--list-height', `${height - (Layout.y + 17) * ScaleY}px`);
+      Dialog.style.setProperty('--u', `${ScaleX}px`);
+    }
   };
 
   Dialog.querySelector('button')?.addEventListener('click', Dismiss);
@@ -42,7 +56,7 @@ export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => 
       E.preventDefault();
   });
   Dialog.addEventListener('auxclick', (E) => {
-    if(E.button === 1) {
+    if(E.button === 1 && View?.middleClick !== false) {
       E.preventDefault();
       Dismiss();
     }
@@ -50,11 +64,21 @@ export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => 
 
   globalThis.ivanModal = {
     open(Screen, Snapshot) {
-      if(View || Dialog.open || Screen !== 'message-history')
+      if(View || Dialog.open)
         return false;
 
-      Title.textContent = 'Message history';
-      View = MessageHistory(Body, Snapshot, Dismiss);
+      Title.removeAttribute('style');
+      Title.classList.remove('list-columns');
+      if(Screen === 'message-history') {
+        Title.textContent = 'Message history';
+        View = MessageHistory(Body, Snapshot, Finish);
+      } else if(Screen === 'plain-list') {
+        const Model = JSON.parse(Snapshot) as PlainListSnapshot;
+        Layout = Model.layout;
+        View = PlainList(Title, Body, Model, Finish);
+      } else
+        return false;
+
       Dialog.dataset.screen = Screen;
       Place();
       addEventListener('resize', Place);
@@ -69,6 +93,7 @@ export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => 
 
       const Taken = Result;
       Result = View = undefined;
+      Layout = undefined;
       Dialog.close();
       removeEventListener('resize', Place);
       Body.replaceChildren();

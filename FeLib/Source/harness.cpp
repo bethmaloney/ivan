@@ -28,6 +28,7 @@
 #include "bitmap.h"
 #include "drawlist.h"
 #include "felibdef.h"
+#include "felistresult.h"
 #include "femath.h"
 #include "festring.h"
 #include "graphics.h"
@@ -149,6 +150,7 @@ static std::string CheckpointPath(cchar* Name)
 }
 
 cint RecordVersion = 2;
+constexpr int FelistResultRecord = KEY_MOUSE_EVENT + 1;
 
 /* 2: the one trace became two, docs/port-log.md §6.10d. A reader that knows
    version 1 is reading a file that no longer exists rather than one it can
@@ -849,6 +851,22 @@ void harness::RecordKey(int Key, const mouseclick* Mouse)
   RecordFile.flush();
 }
 
+void harness::RecordFelistResult(const felistresult& Result)
+{
+  if(!Recording)
+    return;
+
+  RecordFile << "K " << ++KeySeq << ' ' << FrameIndex << ' ' << RandCount << ' '
+             << FelistResultRecord << ' ' << static_cast<int>(Result.Action) << ' '
+             << Result.Entry << ' ' << Result.Focus << ' ';
+  constexpr char Hex[] = "0123456789abcdef";
+  RecordFile << '-';
+  for(const unsigned char C : std::string(Result.Filter))
+    RecordFile << Hex[C >> 4] << Hex[C & 15];
+  RecordFile << "\t# FELIST_RESULT\n";
+  RecordFile.flush();
+}
+
 /* The trailer Shutdown() writes is the only thing telling a recording the
    recorder finished from one cut short at a line boundary, which is the shape
    a crash leaves: RecordKey flushes each key as it writes it, so a killed
@@ -876,13 +894,13 @@ static void ReadTrailer(cchar* Line)
  * same early key, emit matching short traces and pass.
  */
 
-truth harness::NextReplayKey(int& Key, mouseclick& Mouse)
+static truth ReadReplayInput(int& Key, mouseclick& Mouse, felistresult* List)
 {
-  if(!Replaying || ReplayExhausted)
+  if(!harness::Replaying || ReplayExhausted)
     return false;
 
   if(TraceSimulationOnly)
-    TraceGameStep();
+    harness::TraceGameStep();
 
   char Line[LineSize];
   truth Terminated = false;
@@ -924,7 +942,30 @@ truth harness::NextReplayKey(int& Key, mouseclick& Mouse)
       std::string Payload(Line + End);
       std::istringstream Fields(Payload.substr(0, Payload.find('#')));
 
-      if(Value == KEY_MOUSE_EVENT)
+      if(Value == FelistResultRecord)
+      {
+        int Action;
+        std::string Hex;
+        if(!List || !(Fields >> Action >> List->Entry >> List->Focus >> Hex)
+           || Action < 1 || Action > 3 || List->Focus < -1
+           || (Action == 3 ? List->Entry < 0 || List->Entry != List->Focus : List->Entry != -1)
+           || Hex[0] != '-' || Hex.size() % 2 != 1 || Hex.size() > 2 * sizeof List->Filter - 1
+           || Hex.find_first_not_of("0123456789abcdef", 1) != std::string::npos)
+          Fail(festring(ReplayFileName) << " line " << ReplayLine
+               << " has an unexpected or invalid list result");
+
+        List->Action = static_cast<felistoutcome>(Action);
+        const auto Digit = [](char C) { return C <= '9' ? C - '0' : C - 'a' + 10; };
+        for(std::size_t I = 1; I < Hex.size(); I += 2)
+        {
+          const int C = 16 * Digit(Hex[I]) + Digit(Hex[I + 1]);
+          if(!C)
+            Fail(festring(ReplayFileName) << " line " << ReplayLine << " has an invalid list filter");
+          List->Filter[I / 2] = static_cast<char>(C);
+        }
+        List->Filter[Hex.size() / 2] = 0;
+      }
+      else if(Value == KEY_MOUSE_EVENT)
       {
         int Motion;
 
@@ -976,9 +1017,41 @@ truth harness::NextReplayKey(int& Key, mouseclick& Mouse)
 
   std::cout << "harness: replay of " << ReplayFileName << " exhausted after "
             << ReplayCount << " keys, frame " << FrameIndex << ", rng "
-            << RandCount << std::endl;
+            << harness::RandCount << std::endl;
 
   return false;
+}
+
+truth harness::NextReplayKey(int& Key, mouseclick& Mouse)
+{
+  return ReadReplayInput(Key, Mouse, nullptr);
+}
+
+truth harness::ReplayFelistResult(felistresult& List)
+{
+  if(!Replaying || ReplayExhausted || ReplayVersion < 2)
+    return false;
+
+  // Older recordings still enter the software list and read their keys there.
+  const auto Position = ReplayFile.tellg();
+  char Line[LineSize];
+  truth Terminated = false;
+  bool Found = false;
+  while(ReadLine(ReplayFile, Line, LineSize, Terminated))
+    if(!IsSkippable(Line))
+    {
+      ulong Seq, Frame, Rng;
+      int Value;
+      Found = sscanf(Line, "K %lu %lu %lu %d", &Seq, &Frame, &Rng, &Value) == 4
+              && Value == FelistResultRecord;
+      break;
+    }
+  ReplayFile.clear();
+  ReplayFile.seekg(Position);
+
+  int Key;
+  mouseclick Mouse;
+  return Found && ReadReplayInput(Key, Mouse, &List);
 }
 
 /*

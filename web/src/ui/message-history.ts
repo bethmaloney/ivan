@@ -7,7 +7,8 @@ interface Snapshot {
 
 let Filter = '';
 
-export function MessageHistory(Body: HTMLElement, Json: string, Dismiss: () => void): ModalView {
+export function MessageHistory(Body: HTMLElement, Json: string,
+  Finish: (Result: 'dismissed') => void): ModalView {
   const { rows } = JSON.parse(Json) as Snapshot;
   const Scroll = document.createElement('div');
   const Search = document.createElement('input');
@@ -66,6 +67,7 @@ export function MessageHistory(Body: HTMLElement, Json: string, Dismiss: () => v
   };
 
   return {
+    dismiss: () => 'dismissed',
     focus() {
       Focus();
       Newest();
@@ -116,7 +118,7 @@ export function MessageHistory(Body: HTMLElement, Json: string, Dismiss: () => v
             return false;
           if(Scroll.scrollTop <= 0) {
             if(!E.repeat)
-              Dismiss();
+              Finish('dismissed');
             return true;
           }
           // falls through

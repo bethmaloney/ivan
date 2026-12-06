@@ -182,7 +182,7 @@ void configsystem::Show(void (*BackGroundDrawer)(),
 //                  |(!SlaveScreen && !TruthChange ? FADE : 0));
     List.SetFlags(SELECTABLE|(SlaveScreen ? DRAW_BACKGROUND_AFTERWARDS : 0)|(!SlaveScreen ? FADE : 0));
     List.SetFirstDrawNoFade(TruthChange); //ignored if not fading
-    Chosen = List.Draw();
+    Chosen = SlaveScreen ? List.DrawPlain(felist::Backdrop::Present) : List.Draw();
     festring String;
 
     if(Chosen < Options)

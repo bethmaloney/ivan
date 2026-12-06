@@ -7756,7 +7756,7 @@ void character::DisplayStethoscopeInfo(character*) const
     Info.AddEntry("Ship Owned", LIGHT_GRAY);
 
   game::SetStandardListAttributes(Info);
-  Info.Draw();
+  Info.DrawPlain();
 }
 
 truth character::CanUseStethoscope(truth PrintReason) const
@@ -11414,7 +11414,7 @@ truth character::ChatMenu()
     if(1 << c & ManagementFlags)
       List.AddEntry(ChatMenuEntry[c], LIGHT_GRAY);
 
-  int Chosen = List.Draw();
+  int Chosen = List.DrawPlain();
 
   if(Chosen & FELIST_ERROR_BIT)
     return false;

@@ -6343,7 +6343,7 @@ truth game::ConfigureCustomKeys()
 
     game::SetStandardListAttributes(fel);
     fel.AddFlags(SELECTABLE);
-    uint Select = fel.Draw();
+    uint Select = IsRunning() ? fel.DrawPlain() : fel.Draw();
     if(Select==ESCAPED || Select==NOTHING_SELECTED || Select==LIST_WAS_EMPTY){
       bRet=false;
       break;
@@ -7197,7 +7197,7 @@ void game::CommandScreen(cfestring& Topic, ulong PossibleFlags, ulong ConstantFl
         List.AddEntry(Entry, Changeable ? LIGHT_GRAY : DARK_GRAY, 0, NO_IMAGE, Changeable);
       }
 
-    int Chosen = List.Draw();
+    int Chosen = List.DrawPlain();
 
     if(Chosen & FELIST_ERROR_BIT)
       return;

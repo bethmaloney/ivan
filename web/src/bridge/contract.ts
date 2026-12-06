@@ -62,7 +62,7 @@ export const Bridges: Record<string, Bridge> = {
     methods: ['tracking', 'profile', 'present']
   },
   ivanModal: {
-    source: 'Main/Source/browsermodal.cpp',
+    source: 'FeLib/Source/browsermodal.cpp',
     methods: ['open', 'takeResult']
   }
 };

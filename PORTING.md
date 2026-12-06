@@ -59,7 +59,7 @@ on seam 1. The browser build has never been compared against a golden and is not
 
 | Crossed into `web/` | Still C++ |
 |---|---|
-| sound effects (§9.7), music (§9.8), the harness (§9.6), saves (§9.10), keyboard and pointer (§11), passive message log, message history, stats and player-name text | visible map graphics (§10), panel graphics, prompts and other menus |
+| sound effects (§9.7), music (§9.8), the harness (§9.6), saves (§9.10), keyboard and pointer (§11), passive message log, message history, ordinary text lists, stats and player-name text | visible map graphics (§10), panel graphics, illustrated and specialized lists, prompts and other menus |
 
 `audio/` retains the playlist bridge to the page, not the native MIDI engine. `tools/web/` holds
 `shell.html`, the build tooling (`dist.py`, `serve.py`) and the landing page; **there is no
@@ -140,6 +140,26 @@ anchor is not changed. It is drawn as the raster lists are -- black panel, `DARK
 topic and `- ... -` footer -- and placed from the canvas over the default list area, so a short
 history sits where the raster one would and a long one fills the map. Live recordings write one
 canonical Escape for the software replay instead of recording browser-local gestures. A replay never opens a DOM modal, even in the browser.
+
+### Plain text lists
+
+Ordinary callers opt in with `felist::DrawPlain`: in-game settings and key setup, `?` keyboard
+layout, weapon skills, stethoscope details, pet actions/orders, crafting, and the materials
+manual. Drawers, image rows and special presentation modes still use software, as do inventory,
+equipment, main menu and its configuration and save chooser, prompts, stories and highscores.
+The page takes the topic, description, layout, colors, rows, filter and list keys from C++. It
+renders one page at a time in the history dialog. Page letters (when enabled), explicit
+shortcuts, arrows, page keys, filter, help and pointer gestures stay local. The matching rows keep
+their original selectable ordinal, including when entries have identical text. C++ checks the
+selected and focused ordinals against the filter before persisting it or returning to the caller.
+
+With the browser's default recording on, the harness writes one semantic `K … 545` record for a
+DOM list: outcome (1 dismiss, 2 finish, 3 select), original selectable ordinal or `-1`, focused
+ordinal or `-1`, and a `-` followed by the filter's UTF-8 bytes in lowercase hex. Navigation and
+closing gestures are not gameplay input. At an opted-in list, a replay consumes this result
+without opening a dialog; legacy recordings still use the software list and consume the ordinary
+keys and pointer samples. There is no save-file change. `web/e2e/plain-list.spec.ts` covers the
+actual WASM round trip, including a filtered setting and an alternate command key.
 
 ### What is measured, and what that does and does not cover
 

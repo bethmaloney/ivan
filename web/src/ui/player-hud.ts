@@ -1,13 +1,10 @@
 import * as Query from '../platform/query.ts';
 import { FitLines } from './overlay.ts';
+import { Color } from './rgb565.ts';
 
 interface Snapshot {
   name: string;
   rows: { row: number; color: number; label: string; value?: string; base?: number }[];
-}
-
-function Color(Value: number): string {
-  return `rgb(${Math.round((Value >> 11) * 255 / 31)} ${Math.round((Value >> 5 & 63) * 255 / 63)} ${Math.round((Value & 31) * 255 / 31)})`;
 }
 
 export function Install(): IvanPlayerHUD | undefined {

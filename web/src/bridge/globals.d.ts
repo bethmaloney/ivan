@@ -197,9 +197,13 @@ interface IvanPlayerHUD {
   hide(): void;
 }
 
+type IvanModalResult = 'dismissed' | ((
+  { kind: 'dismissed' | 'finished'; entry?: never } | { kind: 'selected'; entry: number }
+) & { focus: number; filter: string });
+
 interface IvanModal {
-  open(screen: 'message-history', snapshot: string): boolean;
-  takeResult(): 'dismissed' | undefined;
+  open(screen: 'message-history' | 'plain-list', snapshot: string): boolean;
+  takeResult(): IvanModalResult | undefined;
 }
 
 /* The Emscripten module object, as the page's own half of it sees it.

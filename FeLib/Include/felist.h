@@ -25,6 +25,7 @@ class bitmap;
 class festring;
 struct felistentry;
 struct felistdescription;
+struct felistresult;
 
 typedef void (*entrydrawer)(bitmap*, v2, uint);
 
@@ -45,6 +46,8 @@ class felist
   void AddDescription(cfestring&, col16 = WHITE);
   static void SetAllowMouse(bool b);
   uint Draw();
+  enum class Backdrop { Retain, Present };
+  uint DrawPlain(Backdrop = Backdrop::Retain);
   uint ScrollToLastPage(bool& JustSelectMoveOnce,bitmap& BackGround,bitmap* Buffer);
   void SetFirstDrawNoFade(bool b);
   uint GetMouseSelectedEntry(v2 v2MousePos);
@@ -93,6 +96,7 @@ class felist
   void ClearFilter();
   void SetAlternateKeyList(std::vector<int> What) { AlternateKeyList = What; }
  private:
+  uint FinishPlain(const felistresult&);
   void PrepareToReturn();
   void ApplyFilter();
   void UpdateFilterDesc();

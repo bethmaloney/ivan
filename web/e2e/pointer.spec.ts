@@ -134,7 +134,7 @@ for(const DPR of [1, 2]) {
 }
 
 test('wheel pages the command list and middle-button release closes it', async ({ page }) => {
-  await Boot(page, Query);
+  await Boot(page, Query + '&page=off');
   await Press(page, [...Start, 'Shift+Slash']);
   await expect.poll(() => CommandPage(page)).toBe('1');
   await Move(page, 500, 450);
@@ -157,7 +157,7 @@ test('wheel pages the command list and middle-button release closes it', async (
 });
 
 test('records a map click, a wheel page and motion-selected command in consumption order', async ({ page }, Info) => {
-  await Boot(page, Query);
+  await Boot(page, Query + '&page=off');
   await Press(page, Start);
   await expect.poll(() => Player(page)).toEqual([7, 13]);
 
