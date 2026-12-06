@@ -1,3 +1,5 @@
+import { GLDriver } from '../platform/gl-driver.ts';
+
 const Vertex = `#version 300 es
 void main() {
   vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
@@ -350,8 +352,7 @@ export class Renderer {
       this.map = MakeTarget(GL, MapSize, false);
       this.tile = MakeTarget(GL, TileSize, TilePriority);
       this.dummy = Texture(GL, [1, 1]);
-      const Debug = GL.getExtension('WEBGL_debug_renderer_info');
-      this.driver = String(GL.getParameter(Debug?.UNMASKED_RENDERER_WEBGL ?? GL.RENDERER));
+      this.driver = GLDriver(GL);
     } catch(Error_) {
       this.close();
       throw Error_;

@@ -66,10 +66,10 @@ EM_JS(int, IvanMapViewProfile, (), {
 });
 
 EM_JS(void, IvanMapViewPresent,
-      (int Compatible, const void* Mask, int Length, double Upload, double Submit, double Frame), {
+      (int Compatible, const void* Mask, int Length, double Upload, double Submit, double Frame, unsigned Renders), {
   var View = globalThis.ivanMapView;
   if(View) View.present(Compatible, HEAPU8.subarray(Mask >>> 0, (Mask >>> 0) + Length),
-                        Upload, Submit, Frame);
+                        Upload, Submit, Frame, Renders >>> 0);
 });
 
 namespace
@@ -131,10 +131,10 @@ void mapview::CoverAll(const bitmap* Target)
     FullyCovered = true;
 }
 
-void mapview::Present(bool Compatible, double Upload, double Submit, double Frame)
+void mapview::Present(bool Compatible, double Upload, double Submit, double Frame, ulong Renders)
 {
   IvanMapViewPresent(Compatible && CoverageTarget && !FullyCovered, SoftwareCoverage.data(),
-                     SoftwareCoverage.size(), Upload, Submit, Frame);
+                     SoftwareCoverage.size(), Upload, Submit, Frame, Renders);
 }
 
 bool mapview::Profile()

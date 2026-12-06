@@ -539,7 +539,7 @@ rejected, and the page keeps one list of options rather than two that must agree
 
 ## Analytics — `src/analytics/`
 
-Two questions: is anyone playing, and is it crashing. Answered with
+Is anyone playing, is it crashing, and how does the WebGL map perform? Answered with
 [PostHog](https://posthog.com), and **off unless the bundle was built with a
 key**:
 
@@ -556,8 +556,9 @@ PostHog's US cloud when empty.
 With no key, off means absent rather than idle. `main.ts` imports the one module
 that imports `posthog-js` (`client.ts`), and `build.mjs` resolves that import to
 `absent.ts` instead — esbuild cannot drop the library as dead code, because the
-package does not declare itself side-effect free. A keyless bundle is 16.5KB and
-a keyed one 226.7KB (75KB gzipped); `bundle.test.ts` builds both and reads them.
+package does not declare itself side-effect free. The main bundle is about 30KB
+without a key and 249KB (84KB gzipped) with one; `bundle.test.ts` builds both
+and checks that neither the library nor the map sampler ships without a key.
 The keyed size is posthog-js's slim, no-external build plus the one extension
 `client.ts` asks for: the slim build has a `captureException()` with nothing
 behind it, which returns undefined and sends nothing, silently. That pair is
@@ -577,6 +578,7 @@ page load.
 | `game started` | the game left the main menu | `how`: `new` or `loaded` |
 | `game ended` | the game returned to the main menu | `how`: `death`, `victory` or `quit`; `minutes` |
 | `session heartbeat` | every 5 minutes, if the tab is visible and a key or click happened since the last one | `minutes` since load, `playing` |
+| `map renderer` | once per page load with map frames, on the first hide, navigation or runtime exit after play | `renderer`, `gpu`, `fallback`, `fallback_reason`, `renders`, `presents`, `webgl_presents`, plus median and p95 `upload`, `submit` and `interval` in milliseconds (`*_median_ms`, `*_p95_ms`), and `interval_samples` |
 | `$pageleave` | the tab closed (posthog-js's own) | |
 | `$exception` | the harness filed a crash report | `what`, `stack`, `seed`, `ivan`, `keys` (a count), `playing`, `minutes` |
 
@@ -585,6 +587,25 @@ adds its usual envelope to each: URL, referrer, browser, OS, screen size,
 timezone, and ids for the session and the page load. PostHog's servers see the
 IP address and derive a country and city from it; "Discard client IP data" in
 the PostHog project's settings is where that is turned off, not here.
+
+The map event reports the active map renderer (`webgl` or `sdl`, ignoring brief
+SDL-only overlays) and the most recent WebGL failure (`creation_failure`, `context_loss`,
+`load_failure`, `render_failure`), or `opt_out` for an explicit SDL choice.
+Ordinary SDL default use without a failure is not a fallback. `gpu` is the
+WebGL driver string `ivanMapView.stats()` shows, or the same query on the
+existing SDL WebGL context at the first map present (`null` if unavailable).
+It can distinguish GPU and
+driver models; there is no new ID, storage, context creation, or pixel readback.
+
+`renders` counts map draws and `presents` counts frames with a new map draw.
+`webgl_presents` is the subset that showed the WebGL map. Timing percentiles use
+up to the last 1,024 samples of the reported renderer, without mixing SDL
+and WebGL samples. Upload and submit are CPU timings: WebGL mode also submits
+the SDL frame, so its timings include both paths. The interval is wall time
+between consecutive map presents in that mode, including browser scheduling;
+its percentiles are `null` if there was no such pair. No raw timings, pixels or
+WebGL error text leave the page. Headless and comparison-oracle runs do not
+collect map telemetry.
 
 **The game says none of this.** There is no C++ hook for "a game started", so
 `game.ts` reads it off two things the wasm side already lets the page see:

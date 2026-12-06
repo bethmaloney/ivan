@@ -2,20 +2,22 @@ import * as Query from '../platform/query.ts';
 import { Presenter } from './present.ts';
 import { Inside, Renderer, Require } from './renderer.ts';
 import type { Rect, Timings } from './renderer.ts';
-import { Available, Select, Selected } from './setting.ts';
+import { Available, Select, Selection } from './setting.ts';
 import { Show } from './status.ts';
 import type { Status } from './status.ts';
+import type { Fallback, MapTelemetry } from '../analytics/map.ts';
 
 export { Renderer, UnsupportedDraw } from './renderer.ts';
 
 const NoPixels = new Uint8Array(0);
 
-export function Install(Activate: boolean) {
+export function Install(Activate: boolean, Telemetry?: MapTelemetry) {
   const SDL = document.querySelector<HTMLCanvasElement>('#canvas');
   const Button = document.querySelector<HTMLButtonElement>('#webgl-map');
   const Allowed = !!SDL && Available();
   const Profile = Query.Setting('mapprofile') === 'on';
-  let Enabled = Activate || Selected();
+  const Timing = Profile || !!(IVAN_POSTHOG_KEY && Telemetry);
+  let Enabled = Activate || Selection() === 'on';
   if(Activate)
     Select(true);
   let Failure: string | null = null;
@@ -75,8 +77,10 @@ export function Install(Activate: boolean) {
     Ready = false;
   }
 
-  function Fail(Error_: unknown): false {
+  function Fail(Error_: unknown, Kind?: Fallback): false {
     Failure = String(Error_);
+    if(IVAN_POSTHOG_KEY)
+      Telemetry?.fallback(Kind ?? 'render_failure');
     Release();
     Update();
     return false;
@@ -85,8 +89,11 @@ export function Install(Activate: boolean) {
   Button?.addEventListener('click', (Event) => {
     Enabled = !Enabled;
     Failure = null;
-    if(!Enabled)
+    if(!Enabled) {
+      if(IVAN_POSTHOG_KEY)
+        Telemetry?.fallback('opt_out');
       Release();
+    }
     Select(Enabled);
     Update();
     if(Event.detail > 0)
@@ -104,12 +111,15 @@ export function Install(Activate: boolean) {
       if(Stream.firstRender() !== -2 || !SDL)
         return false;
       Ready = false;
+      let Creating = false;
       try {
         Crop = [X, Y, Width, Height];
         Require(Width > 0 && Height > 0 && Inside(Crop, [0, 0, W, H]), 'map rectangle outside the framebuffer');
         Require(!(Planes & 2), 'map has an unsupported priority plane');
         const Next = `${W},${H},${TW},${TH},${Planes}`;
         if(!GPU || Format !== Next) {
+          if(IVAN_POSTHOG_KEY)
+            Creating = true;
           Release();
           const New = document.createElement('canvas');
           New.id = 'map-canvas';
@@ -120,18 +130,22 @@ export function Install(Activate: boolean) {
           New.height = SDL.height;
           New.addEventListener('webglcontextlost', () => {
             if(Canvas === New)
-              Fail('WebGL2 context lost; toggle WebGL off and on to retry');
+              Fail('WebGL2 context lost; toggle WebGL off and on to retry', IVAN_POSTHOG_KEY ? 'context_loss' : undefined);
           });
           SDL.after(New);
           Canvas = New;
-          GPU = new Renderer([W, H], [TW, TH], !!(Planes & 1), 'exact', New, Profile ? GL : undefined);
-          Present = Presenter(GPU, Profile ? GL : undefined);
+          GPU = new Renderer([W, H], [TW, TH], !!(Planes & 1), 'exact', New, Timing ? GL : undefined);
+          Present = Presenter(GPU, Timing ? GL : undefined);
+          if(IVAN_POSTHOG_KEY) {
+            Creating = false;
+            Telemetry?.driver(GPU.driver);
+          }
           Format = Next;
         }
         GPU.begin(Crop);
         return true;
       } catch(Error_) {
-        return Fail(Error_);
+        return Fail(Error_, IVAN_POSTHOG_KEY && Creating ? 'creation_failure' : undefined);
       }
     },
 
@@ -183,9 +197,9 @@ export function Install(Activate: boolean) {
   return {
     stream: Stream,
     tracking(): boolean { return Ready; },
-    profile(): boolean { return Profile; },
+    profile(): boolean { return Profile || !!(IVAN_POSTHOG_KEY && Telemetry?.active()); },
 
-    present(Compatible: number, Mask: Uint8Array, Upload: number, Submit: number, Frame: number): void {
+    present(Compatible: number, Mask: Uint8Array, Upload: number, Submit: number, Frame: number, Renders = 0): void {
       let Visible = false;
       const Start = Profile ? performance.now() : 0;
       if(Canvas && SDL && Present && Crop && Ready) {
@@ -205,6 +219,8 @@ export function Install(Activate: boolean) {
           Fail(Error_);
         }
       }
+      if(IVAN_POSTHOG_KEY)
+        Telemetry?.present(Renders, Visible, Upload + (Visible ? GL.upload : 0), Submit + (Visible ? GL.submit : 0));
       if(Profile) {
         if(Frames.length < 4096) {
           const Now = performance.now();
@@ -212,8 +228,9 @@ export function Install(Activate: boolean) {
                         glSubmit: GL.submit, presentCpu: Frame + Now - Start, interval: Last ? Now - Last : 0 });
           Last = Now;
         }
-        GL.upload = GL.submit = 0;
       }
+      if(Timing)
+        GL.upload = GL.submit = 0;
     },
 
     stats() {

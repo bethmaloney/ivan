@@ -28,6 +28,9 @@
 #include "feio.h"
 #include "harness.h"
 #include "mapview.h"
+#ifdef IVAN_WASM_BROWSER
+#include "drawlist.h"
+#endif
 
 void (*graphics::SwitchModeHandler)();
 
@@ -658,7 +661,8 @@ void graphics::BlitDBToScreen()
 #ifdef IVAN_WASM_BROWSER
   const double End = Profile ? emscripten_get_now() : 0;
   mapview::Present(Prepared == DoubleBuffer && Scale == 1,
-                   SubmitStart - UploadStart, End - SubmitStart, End - FrameStart);
+                   SubmitStart - UploadStart, End - SubmitStart, End - FrameStart,
+                   Profile ? drawlist::Renders : 0);
   SDL_ResetHint(SDL_HINT_EMSCRIPTEN_ASYNCIFY);
   emscripten_sleep(0);
 #endif

@@ -7,12 +7,15 @@ export function Available(): boolean {
   return Query.Enabled('page') && !Query.Present('headless') && (Probe === null || Probe === 'off');
 }
 
-export function Selected(): boolean {
+export function Selection(): 'on' | 'off' | null {
   const Choice = Query.Setting('webgl');
+  if(Choice === 'on' || Choice === 'off')
+    return Choice;
   try {
-    return Choice === 'on' || (Choice !== 'off' && localStorage.getItem(Setting) === 'on');
+    const Saved = localStorage.getItem(Setting);
+    return Saved === 'on' || Saved === 'off' ? Saved : null;
   } catch {
-    return Choice === 'on';
+    return null;
   }
 }
 

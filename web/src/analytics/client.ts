@@ -43,7 +43,9 @@ export function Make(Key: string, Host: string): Client | null {
     return null;
 
   return {
-    capture: (Event, Props) => { Instance.capture(Event, Props); },
+    capture: (Event, Props, Beacon) => {
+      Instance.capture(Event, Props, Beacon ? { transport: 'sendBeacon', send_instantly: true } : undefined);
+    },
     exception: (Cause, Props) => { Instance.captureException(Cause, Props); }
   };
 }
