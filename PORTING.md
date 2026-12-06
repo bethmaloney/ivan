@@ -147,7 +147,11 @@ canonical Escape for the software replay instead of recording browser-local gest
 Ordinary callers opt in with `felist::DrawPlain`: in-game settings and key setup, `?` keyboard
 layout, weapon skills, stethoscope details, pet actions/orders, crafting, and the materials
 manual. Drawers, image rows and special presentation modes still use software, as do inventory,
-equipment, main menu and its configuration and save chooser, prompts, stories and highscores.
+equipment, main menu and its configuration and save chooser, prompts and stories. The high-score
+screen uses the same list in read-only mode from the main menu and after a run that ranks.
+C++ loads and formats the existing score file, including the highlight for the last addition.
+Empty and incompatible files show the original notice in the same dialog frame and record
+one Escape for the software notice on replay.
 The page takes the topic, description, layout, colors, rows, filter and list keys from C++. It
 renders one page at a time in the history dialog. Page letters (when enabled), explicit
 shortcuts, arrows, page keys, filter, help and pointer gestures stay local. The matching rows keep
