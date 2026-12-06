@@ -1,10 +1,9 @@
 # Browser SDL dependency audit
 
-The WebGL map is not an SDL-free build. [The map switch](webgl-map-switch.md)
-changes what players see. The later Canvas 2D presenter bypasses the SDL swap
-in the WebGL-selected mode, but SDL still presents on opt-out and the build and
-lifecycle dependencies counted here remain. This audit counts the dependencies
-of the packaged browser target, not the native or Node/WASM references.
+The browser display is not an SDL-free build. Canvas 2D now presents in both
+[map modes](webgl-map-switch.md), without creating SDL display objects. Surface
+and timing dependencies remain. This audit counts dependencies of the packaged
+browser target, not the native or Node/WASM references.
 
 ## Reproduce
 
@@ -102,6 +101,40 @@ application object referenced it.
 ```bash
 grep -F ':(SDL_WaitEvent)' "$B/build.log"
 ```
+
+## After migrating display and event setup
+
+A before/after build with the same flags and SDK, based on `c090904` (including
+ivan#62 and ivan#59), separates retained code from both the source-level
+dependencies and what actually runs:
+
+| Evidence | `c090904` | Page display in both modes |
+| --- | ---: | ---: |
+| Application objects inspected | 79 | 79 |
+| Undefined `SDL_*` names | 48 | 9 |
+| Display / input and controller names | 23 / 7 | 0 / 0 |
+| SDL header paths (objects) | 51 (34) | 51 (34) |
+| SDL `CODE` contributions (members) | 1019 (82) | 87 (20) |
+| Additional `SDL_*` `CODE` names | 687 | 61 |
+
+The remaining references are `SDL_Delay`, `SDL_GetTicks`, `SDL_GetTicks64`,
+`SDL_AllocFormat`, `SDL_CreateRGBSurface`, `SDL_FreeSurface`, `SDL_GetRGBA`,
+`SDL_MapRGBA` and `SDL_GetError`. Both build flags still name SDL2; its archive
+remains a linker input. In particular, the `--why-extract` report can still name
+SDL's GL and Emscripten event backends: the linker extracted those objects before
+section GC, but the new `CODE` map has no SDL init, event polling, video init,
+window/renderer/texture creation or presentation entry points.
+
+For the runtime cross-check, relink each arm with `wasm-ld --wrap` on
+`SDL_Init`, `SDL_CreateWindow`, `SDL_CreateRenderer`, `SDL_CreateTexture` and
+`SDL_CreateRGBSurface`. Call through to the real functions and log only a
+successful video init or a returned object. From fresh menu through the
+seed-999 dungeon, the baseline recorded one video init, one window, one
+renderer and two textures in both map modes; the new arms recorded none.
+The DPR 2 xBRZ run still recorded two SDL software surfaces after the menu.
+Chromium context acquisition separately saw only the page's 2D canvas
+(plus its high-DPI staging canvas) and, when enabled and drawing a map, the
+map's own WebGL2 context. Neither browser mode exercised a hidden SDL swap.
 
 ## Accepting an eventual SDL-free browser build
 

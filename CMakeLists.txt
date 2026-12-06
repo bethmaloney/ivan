@@ -199,10 +199,8 @@ if(EMSCRIPTEN)
     set(IVAN_WASM_LINK_FLAGS "${IVAN_WASM_LINK_FLAGS} -sNODERAWFS=1")
   endif()
 
-  # Asyncify unwinds the stack around the blocking SDL_WaitEvent inside
-  # globalwindowhandler::GetKey (§9.3). Note a *replay* never reaches it --
-  # the harness returns the recorded key first (PORTING.md) -- so seam-1 differential
-  # runs do not need this and are faster without it. Interactive play does.
+  # Interactive browser play unwinds the stack while presenting and waiting for
+  # page input. Seam-1 replays take the recorded key instead and don't need it.
   if(WASM_ASYNCIFY)
     set(IVAN_WASM_LINK_FLAGS "${IVAN_WASM_LINK_FLAGS} -sASYNCIFY=1")
   endif()

@@ -64,7 +64,7 @@ export const Bridges: Record<string, Bridge> = {
 
   ivanFrame: {
     source: 'FeLib/Source/graphics.cpp',
-    methods: ['present', 'needsPresent', 'sdlPresented']
+    methods: ['present', 'configure', 'scale', 'isFullscreen', 'toggleFullscreen']
   },
   ivanModal: {
     source: 'FeLib/Source/browsermodal.cpp',

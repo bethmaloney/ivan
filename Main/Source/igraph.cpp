@@ -124,7 +124,9 @@ void igraph::Init()
                       ivanconfig::GetFullScreenMode());
     DOUBLE_BUFFER->ClearToColor(0);
     graphics::BlitDBToScreen();
+#ifndef IVAN_WASM_BROWSER
     graphics::SetSwitchModeHandler(ivanconfig::SwitchModeHandler);
+#endif
       if(ivanconfig::GetStartingFontGfx()==1){
     graphics::LoadDefaultFont(game::GetDataDir() + "Graphics/Font.png");
     }

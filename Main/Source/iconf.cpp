@@ -365,7 +365,11 @@ truthoption ivanconfig::FullScreenMode(   "FullScreenMode",
                                           "Full screen mode",
                                           "Display the game in full screen mode.",
                                           false,
+#ifdef IVAN_WASM_BROWSER
+                                          [](const truthoption*, festring& Entry) { Entry << (graphics::IsFullscreen() ? "yes" : "no"); },
+#else
                                           &configsystem::NormalTruthDisplayer,
+#endif
                                           &configsystem::NormalTruthChangeInterface,
                                           &FullScreenModeChanger);
 cycleoption ivanconfig::ScalingQuality(   "ScalingQuality",
@@ -1125,7 +1129,9 @@ void ivanconfig::AllowMouseOnFelistChanger(truthoption* O, truth What)
 {
   if(O!=NULL)O->Value = What;
   felist::SetAllowMouse(What);
+#ifndef IVAN_WASM_BROWSER
   graphics::SetAllowMouseInFullScreen(What);
+#endif
 }
 
 void ivanconfig::UseExtraMenuGraphicsChanger(truthoption* O, truth What)

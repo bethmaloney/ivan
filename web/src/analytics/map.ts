@@ -1,5 +1,3 @@
-import { GLDriver } from '../platform/gl-driver.ts';
-
 export type Fallback = 'opt_out' | 'context_loss' | 'creation_failure' | 'load_failure' | 'render_failure';
 
 const Capacity = 1024;
@@ -31,16 +29,15 @@ function Timings() {
 }
 
 export type MapTelemetry = ReturnType<typeof Collect>;
-type Renderer = 'sdl' | 'canvas2d' | 'webgl';
+type Renderer = 'canvas2d' | 'webgl';
 
-export function Collect(Now: () => number, ReadSDLDriver: () => string | null = () => null) {
-  const Sets = { sdl: Timings(), canvas2d: Timings(), webgl: Timings() };
+export function Collect(Now: () => number) {
+  const Sets = { canvas2d: Timings(), webgl: Timings() };
   let Renders = 0;
   let Presents = 0;
   let WebGLPresents = 0;
   let UsingWebGL = false;
-  let LastRenderer: Renderer = 'sdl';
-  let LastSoftware: Renderer = 'sdl';
+  let LastRenderer: Renderer = 'canvas2d';
   let Last: number | null = null;
   let Reason: Fallback | null = null;
   let Driver: string | null = null;
@@ -55,22 +52,19 @@ export function Collect(Now: () => number, ReadSDLDriver: () => string | null = 
     },
     driver(Name: string): void { Driver = Name; },
 
-    present(Draws: number, GL: boolean, Upload: number, Submit: number, Page = -1): void {
+    present(Draws: number, GL: boolean, Upload: number, Submit: number, Page: number): void {
       if(Sent)
         return;
-      if(Draws <= Renders) {
+      if(Draws <= Renders || Page < 0) {
         Last = null;
         return;
       }
-      LastSoftware = Page >= 0 ? 'canvas2d' : 'sdl';
-      const Renderer = GL ? 'webgl' : LastSoftware;
+      const Renderer = GL ? 'webgl' : 'canvas2d';
       const Set = Sets[Renderer];
-      // Navigation can discard SDL's context before visibilitychange or pagehide.
-      if(!Presents && Driver === null && Renderer === 'sdl')
-        Driver = ReadSDLDriver();
       const Time = Now();
-      Set.upload.add(Upload);
-      Set.submit.add(Submit + Math.max(Page, 0));
+      if(GL)
+        Set.upload.add(Upload);
+      Set.submit.add(Page + (GL ? Submit : 0));
       if(Last !== null && LastRenderer === Renderer)
         Set.interval.add(Time - Last);
       Last = Time;
@@ -87,14 +81,14 @@ export function Collect(Now: () => number, ReadSDLDriver: () => string | null = 
       if(Sent || !Renders)
         return null;
       Sent = true;
-      const Renderer = UsingWebGL ? 'webgl' : LastSoftware;
+      const Renderer = UsingWebGL ? 'webgl' : 'canvas2d';
       const Set = Sets[Renderer];
       const Upload = Set.upload.stats();
       const Submit = Set.submit.stats();
       const Interval = Set.interval.stats();
       return {
         renderer: Renderer,
-        gpu: Driver,
+        gpu: UsingWebGL ? Driver : null,
         fallback: Reason !== null,
         fallback_reason: Reason,
         renders: Renders,
@@ -112,17 +106,8 @@ export function Collect(Now: () => number, ReadSDLDriver: () => string | null = 
   };
 }
 
-function SDLDriver(): string | null {
-  try {
-    const GL = Module.ctx;
-    return GL && !GL.isContextLost() ? GLDriver(GL) : null;
-  } catch {
-    return null;
-  }
-}
-
 export function Observe(Send: (Props: NonNullable<ReturnType<MapTelemetry['finish']>>) => void): MapTelemetry {
-  const Map = Collect(() => performance.now(), SDLDriver);
+  const Map = Collect(() => performance.now());
   const Finish = (): void => {
     const Props = Map.finish();
     if(Props)

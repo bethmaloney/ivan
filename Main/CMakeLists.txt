@@ -41,9 +41,8 @@ if(EMSCRIPTEN)
                           LINK_DEPENDS "${CMAKE_SOURCE_DIR}/tools/web/shell.html")
   endif()
 
-  # Emitting .html rather than .js is what makes emcc generate the page and the
-  # canvas with it: Emscripten's SDL2 port looks up "#canvas" at video init and
-  # has nothing to bind to otherwise. Set as a target property rather than
+  # Emitting .html rather than .js is what makes emcc wrap the module in the
+  # page's shell. Set as a target property rather than
   # through CMAKE_EXECUTABLE_SUFFIX so igor and savediff keep building
   # as plain programs.
   if(WASM_BROWSER)

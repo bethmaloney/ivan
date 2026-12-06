@@ -49,7 +49,7 @@ class globalwindowhandler
   static void SetPlayInBackground(truth b){playInBackground=b;}
   static float GetFPS(bool bInsta);
   static truth HasKeysOnBuffer();
-  static uint PollEvents(SDL_Event* pEvent = NULL);
+  static uint PollEvents();
   static uint UpdateMouse();
   static int GetKey(truth = true);
 #ifdef IVAN_WASM_BROWSER
@@ -73,8 +73,10 @@ class globalwindowhandler
   static void SetScrshotDirectory(cfestring& DirectoryName){ ScrshotDirectoryName = DirectoryName; }
   static festring ScrshotNameHandler(); // Number successive screenshots based on existing filenames
   static void SetAddFrameSkip(int i);
+#ifndef IVAN_WASM_BROWSER
   static void Init();
   static void SetQuitMessageHandler(truth (*What)()){ QuitMessageHandler = What; }
+#endif
   static ulong ReadTick() { return SDL_GetTicks() / TickMilliseconds; }
   static void SetFunctionKeyHandler(bool (*What)(SDL_Keycode)){ FunctionKeyHandler = What; }
   static void SetControlKeyHandler(bool (*What)(SDL_Keycode)){ ControlKeyHandler = What; }
@@ -99,8 +101,13 @@ class globalwindowhandler
   const static int iRestWaitKey;
   static void AddKeyToBuffer(int KeyPressed);
 
+#ifdef IVAN_WASM_BROWSER
+  static bool ControllerEnabled() { return false; }
+  static v2 GetControllerDirection() { return ZERO_V2; }
+#else
   static bool ControllerEnabled() { return controllers.size() > 0; }
   static v2 GetControllerDirection() { return controller_direction; }
+#endif
 
   static ulong GetClock()
   {
@@ -111,14 +118,17 @@ class globalwindowhandler
 
  private:
   static constexpr unsigned TickMilliseconds = 40;
+#ifdef IVAN_WASM_BROWSER
+  static void ProcessPageKey(int Code);
+#else
   static int ChkCtrlKey(SDL_Event* Event);
   static void ProcessMessage(SDL_Event*);
   static void ProcessKeyDownMessage(SDL_Event* Event);
-#ifdef IVAN_WASM_BROWSER
-  static void ProcessPageKey(int Code);
+  static truth (*QuitMessageHandler)();
+  static std::vector<SDL_GameController*> controllers;
+  static v2 controller_direction;
 #endif
   static std::vector<int> KeyBuffer;
-  static truth (*QuitMessageHandler)();
   static bool (*FunctionKeyHandler)(SDL_Keycode);
   static bool (*ControlKeyHandler)(SDL_Keycode);
   static truth (*ControlLoop[MAX_CONTROLS])();
@@ -130,8 +140,6 @@ class globalwindowhandler
   static void BufferMouseEvent(mouseclick mc);
   static std::queue<mouseclick> MouseBuffer;
   static mouseclick LastMouseEvent;
-  static std::vector<SDL_GameController*> controllers;
-  static v2 controller_direction;
 };
 
 #endif

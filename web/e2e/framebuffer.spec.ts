@@ -20,9 +20,7 @@ test.use({
 });
 
 async function FrameStats(page: Page) {
-  return page.evaluate(() => (globalThis as typeof globalThis & {
-    ivanFrame: { stats(): { route: 'page' | 'sdl' | null; pagePresents: number; sdlPresents: number } };
-  }).ivanFrame.stats());
+  return page.evaluate(() => globalThis.ivanFrame.stats());
 }
 
 async function Setup(page: Page, Config = '') {
@@ -61,7 +59,7 @@ async function Dungeon(page: Page) {
 async function Shot(page: Page, Info: TestInfo, Name: string) {
   await WaitForPoll(page);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  const PNG = await page.locator('#frame').screenshot({ scale: 'device' });
+  const PNG = await page.locator('.frame').screenshot({ scale: 'device' });
   await Info.attach(Name + '.png', { body: PNG, contentType: 'image/png' });
   return PNG;
 }
@@ -123,25 +121,17 @@ async function Compare(page: Page, Info: TestInfo, Name: string, Reference: Buff
   return Stats;
 }
 
-async function WithPresenter(page: Page, Route: 'page' | 'sdl') {
-  await expect.poll(() => FrameStats(page)).toMatchObject(Route === 'page'
-    ? { route: 'page', pagePresents: expect.any(Number), sdlPresents: 0 }
-    : { route: 'sdl', pagePresents: 0, sdlPresents: expect.any(Number) });
-  const Stats = await FrameStats(page);
-  expect(Route === 'page' ? Stats.pagePresents : Stats.sdlPresents).toBeGreaterThan(0);
-  if(Route === 'page')
-    await expect(page.locator('#software-canvas')).toBeVisible();
-  else
-    await expect(page.locator('#software-canvas')).toBeHidden();
+async function WithPresenter(page: Page) {
+  await expect.poll(() => FrameStats(page)).toMatchObject({ route: 'canvas2d', sparePresents: 0 });
+  expect((await FrameStats(page)).primaryPresents).toBeGreaterThan(0);
+  await expect(page.locator('#frame-spare')).toBeHidden();
 }
 
 async function CheckAlignment(page: Page, DPR: number) {
   const Input = page.locator('#canvas');
-  const Software = page.locator('#software-canvas');
   const Bounds = await Input.boundingBox();
   expect(Bounds).not.toBeNull();
-  expect(await Software.boundingBox()).toEqual(Bounds);
-  expect(await Software.evaluate((Canvas: HTMLCanvasElement) => [Canvas.width, Canvas.height]))
+  expect(await Input.evaluate((Canvas: HTMLCanvasElement) => [Canvas.width, Canvas.height]))
     .toEqual([800 * DPR, 600 * DPR]);
   expect(await Input.evaluate(Node => {
     const { left, top, width, height } = Node.getBoundingClientRect();
@@ -153,39 +143,38 @@ for(const DPR of [1, 2]) {
   test.describe(`DPR ${DPR}`, () => {
     test.use({ deviceScaleFactor: DPR });
 
-    test('software-frame pixels match SDL in the menu, dungeon, and help popup', async ({ page }, Info) => {
+    test('map opt-out and creation fallback match in the menu, dungeon, and help popup', async ({ page }, Info) => {
       await Setup(page, DPR === 2 ? Zoom : '');
       await RefuseMap(page);
 
-      async function Run(Route: 'page' | 'sdl') {
+      async function Run(Mode: 'refused' | 'off') {
         const Label = DPR === 2 ? 'zoom-xbrz' : 'default';
         await page.setViewportSize(Viewport);
-        await Boot(page, Query + (Route === 'sdl' ? '&webgl=off' : ''));
+        await Boot(page, Query + (Mode === 'off' ? '&webgl=off' : ''));
         await MainMenu(page);
-        await WithPresenter(page, Route);
-        const Menu = await Shot(page, Info, `${Label}-${Route}-menu`);
+        await WithPresenter(page);
+        const Menu = await Shot(page, Info, `${Label}-${Mode}-menu`);
 
         await Dungeon(page);
         const Map = page.locator('#map-canvas');
-        if(Route === 'page' && DPR === 1)
+        if(Mode === 'refused' && DPR === 1)
           await expect.poll(() => page.evaluate(() => globalThis.ivanMapView.stats().failure))
             .toContain('WebGL2 unavailable');
         await expect(Map).toHaveCount(0);
-        const DungeonFrame = await Shot(page, Info, `${Label}-${Route}-dungeon-hud`);
+        const DungeonFrame = await Shot(page, Info, `${Label}-${Mode}-dungeon-hud`);
 
         await page.setViewportSize(ResizedViewport);
-        if(Route === 'page')
-          await CheckAlignment(page, DPR);
-        const ResizedFrame = await Shot(page, Info, `${Label}-${Route}-resized`);
+        await CheckAlignment(page, DPR);
+        const ResizedFrame = await Shot(page, Info, `${Label}-${Mode}-resized`);
         await Press(page, ['KeyL']);
         await expect.poll(() => Drew(page, 'F1 - help')).toBe(true);
         await WaitForPoll(page);
         await page.locator('#canvas').press('F1');
         await expect.poll(() => Drew(page, 'Direction keys move cursor')).toBe(true);
-        const Popup = await Shot(page, Info, `${Label}-${Route}-popup`);
+        const Popup = await Shot(page, Info, `${Label}-${Mode}-popup`);
         await Press(page, ['Escape', 'Escape', 'ArrowRight']);
         await expect.poll(() => Player(page)).toEqual([11, 14]);
-        await WithPresenter(page, Route);
+        await WithPresenter(page);
         await expect(page.locator('#fault')).toBeHidden();
         return {
           frames: { menu: Menu, dungeon: DungeonFrame, resized: ResizedFrame, popup: Popup },
@@ -193,20 +182,20 @@ for(const DPR of [1, 2]) {
         };
       }
 
-      const SDL = await Run('sdl');
-      const Browser = await Run('page');
-      expect(Browser.keys).toEqual(SDL.keys);
-      expect(SDL.keys.length).toBeGreaterThanOrEqual(Start.length + 4);
-      const Report: Record<string, unknown> = { DPR, keys: SDL.keys, sdl: SDL.stats, page: Browser.stats };
-      for(const Name of Object.keys(SDL.frames) as (keyof typeof SDL.frames)[]) {
-        const Stats = await Compare(page, Info, Name, SDL.frames[Name], Browser.frames[Name],
+      const Off = await Run('off');
+      const Refused = await Run('refused');
+      expect(Refused.keys).toEqual(Off.keys);
+      expect(Off.keys.length).toBeGreaterThanOrEqual(Start.length + 4);
+      const Report: Record<string, unknown> = { DPR, keys: Off.keys, off: Off.stats, refused: Refused.stats };
+      for(const Name of Object.keys(Off.frames) as (keyof typeof Off.frames)[]) {
+        const Stats = await Compare(page, Info, Name, Off.frames[Name], Refused.frames[Name],
                                     Name === 'menu' ? undefined : Lantern[DPR]);
         Report[Name] = Stats;
         expect.soft(Stats.colors, Name + ' should not be blank').toBeGreaterThan(16);
         expect.soft(Stats.unexpected, Name).toBe(0);
       }
-      const Control = await Compare(page, Info, 'positive-popup-control', Browser.frames.resized,
-                                    Browser.frames.popup, Lantern[DPR]);
+      const Control = await Compare(page, Info, 'positive-popup-control', Refused.frames.resized,
+                                    Refused.frames.popup, Lantern[DPR]);
       expect(Control.unexpected).toBeGreaterThan(100);
       await Info.attach('pixel-comparison.json', {
         body: JSON.stringify({ ...Report, positiveControl: Control }, null, 2), contentType: 'application/json'
@@ -220,18 +209,84 @@ test('an idle Canvas 2D context loss and restoration both resubmit the menu', as
   await page.setViewportSize(Viewport);
   await Boot(page, Query);
   await MainMenu(page);
-  await WithPresenter(page, 'page');
-  const Surface = page.locator('#software-canvas');
-  const PageBefore = (await FrameStats(page)).pagePresents;
+  await WithPresenter(page);
+  const Surface = page.locator('#canvas');
+  const PageBefore = (await FrameStats(page)).primaryPresents;
+  const Reference = await Surface.screenshot();
 
   await Surface.dispatchEvent('contextlost');
-  await expect.poll(() => FrameStats(page)).toMatchObject({ route: 'sdl', sdlPresents: 1 });
-  await expect(Surface).toBeHidden();
+  await expect.poll(() => FrameStats(page)).toMatchObject({ route: 'canvas2d-spare', sparePresents: 1 });
+  await expect(page.locator('#frame-spare')).toBeVisible();
+  expect((await Surface.screenshot()).equals(Reference)).toBe(true);
 
   await Surface.dispatchEvent('contextrestored');
-  await expect.poll(async () => (await FrameStats(page)).route).toBe('page');
-  await expect(Surface).toBeVisible();
-  expect((await FrameStats(page)).pagePresents).toBeGreaterThan(PageBefore);
+  await expect.poll(async () => (await FrameStats(page)).route).toBe('canvas2d');
+  await expect(page.locator('#frame-spare')).toBeHidden();
+  expect((await Surface.screenshot()).equals(Reference)).toBe(true);
+  expect((await FrameStats(page)).primaryPresents).toBeGreaterThan(PageBefore);
+});
+
+for(const Map of ['off', 'on'] as const) {
+  test(`fresh WebGL ${Map} uses only the page display contexts from startup through gameplay`, async ({ page }, Info) => {
+    await page.addInitScript(() => {
+      const Contexts = new Set<string>();
+      Reflect.set(globalThis, 'testDisplayContexts', Contexts);
+      const Get = HTMLCanvasElement.prototype.getContext;
+      Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+        value(this: HTMLCanvasElement, Type: string, Options?: unknown) {
+          const Context = Reflect.apply(Get, this, [Type, Options]);
+          if(Context)
+            Contexts.add(`${this.id || '(detached)'}:${Type}`);
+          return Context;
+        }
+      });
+    });
+    await Setup(page);
+    await Boot(page, Query + `&webgl=${Map}`);
+    await MainMenu(page);
+    await WithPresenter(page);
+    const Contexts = () => page.evaluate(() => [...(Reflect.get(globalThis, 'testDisplayContexts') as Set<string>)]);
+    expect(await Contexts()).toEqual(['canvas:2d']);
+
+    await Dungeon(page);
+    if(Map === 'on')
+      await expect(page.locator('#map-canvas')).toBeVisible();
+    else
+      await expect(page.locator('#map-canvas')).toHaveCount(0);
+    await page.locator('#canvas').press('Alt+Enter');
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement?.id)).toBe('frame');
+    await expect(page.locator('#canvas')).toBeFocused();
+    await Press(page, ['ArrowRight']);
+    await expect.poll(() => Player(page)).toEqual([11, 14]);
+    await page.locator('#canvas').press('Alt+Enter');
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
+    await WithPresenter(page);
+    await expect(page.locator('#fault')).toBeHidden();
+    const Acquired = await Contexts();
+    expect(Acquired).toEqual(Map === 'on' ? ['canvas:2d', 'map-canvas:webgl2'] : ['canvas:2d']);
+    await Info.attach('display-contexts.json', { body: JSON.stringify(Acquired), contentType: 'application/json' });
+  });
+}
+
+test('a refused primary Canvas 2D context can boot and play on the spare', async ({ page }) => {
+  await page.addInitScript(() => {
+    const Get = HTMLCanvasElement.prototype.getContext;
+    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+      value(this: HTMLCanvasElement, Type: string, Options?: unknown) {
+        return this.id === 'canvas' ? null : Reflect.apply(Get, this, [Type, Options]);
+      }
+    });
+  });
+  await Setup(page);
+  await Boot(page, Query + '&webgl=off');
+  await MainMenu(page);
+  await expect.poll(() => FrameStats(page)).toMatchObject({ route: 'canvas2d-spare', primaryPresents: 0 });
+  await expect(page.locator('#frame-spare')).toBeVisible();
+  await Dungeon(page);
+  await Press(page, ['ArrowRight']);
+  await expect.poll(() => Player(page)).toEqual([11, 14]);
+  await expect(page.locator('#canvas')).toBeFocused();
+  await expect(page.locator('#fault')).toBeHidden();
 });
 
 test('losing the map context keeps the page-owned frame and accepts input', async ({ page }, Info) => {
@@ -239,7 +294,7 @@ test('losing the map context keeps the page-owned frame and accepts input', asyn
   await page.setViewportSize(Viewport);
   await Boot(page, Query);
   await Dungeon(page);
-  await WithPresenter(page, 'page');
+  await WithPresenter(page);
   const Map = page.locator('#map-canvas');
   await expect(Map).toBeVisible();
   await Shot(page, Info, 'map-active');
@@ -252,17 +307,17 @@ test('losing the map context keeps the page-owned frame and accepts input', asyn
   const Before = await FrameStats(page);
   await Press(page, ['ArrowRight']);
   await expect.poll(() => Player(page)).toEqual([11, 14]);
-  await WithPresenter(page, 'page');
-  expect((await FrameStats(page)).pagePresents).toBeGreaterThan(Before.pagePresents);
+  await WithPresenter(page);
+  expect((await FrameStats(page)).primaryPresents).toBeGreaterThan(Before.primaryPresents);
   const Moved = await Shot(page, Info, 'map-lost-after-move');
 
   await Boot(page, Query + '&webgl=off');
   await Dungeon(page);
-  await WithPresenter(page, 'sdl');
-  const Reference = await Shot(page, Info, 'map-lost-sdl-reference');
+  await WithPresenter(page);
+  const Reference = await Shot(page, Info, 'map-off-reference');
   await Press(page, ['ArrowRight']);
   await expect.poll(() => Player(page)).toEqual([11, 14]);
-  const ReferenceMoved = await Shot(page, Info, 'map-lost-sdl-reference-after-move');
+  const ReferenceMoved = await Shot(page, Info, 'map-off-reference-after-move');
   const Stationary = await Compare(page, Info, 'loss', Reference, Lost, Lantern[1]);
   const AfterMove = await Compare(page, Info, 'loss-after-move', ReferenceMoved, Moved, Lantern[1]);
   const Control = await Compare(page, Info, 'positive-move-control', Lost, Moved, Lantern[1]);

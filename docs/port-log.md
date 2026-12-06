@@ -4278,3 +4278,24 @@ At 800×600, the page's route measured roughly 0.3 ms median conversion and
 0.1 ms median paint. The pre- and post-change active-map median intervals were
 10.1–10.6 ms and 10.3 ms respectively. These are local observations, not GPU
 completion, hardware-browser, or general speedup claims.
+
+### 10.15 Remove SDL display and event setup from browser play
+
+The page now uses the same complete Canvas 2D base with WebGL selected or
+opted out. It owns fitting, backing size and fullscreen; a second 2D canvas
+can paint while the primary is unavailable. Repainting the retained image
+after loss or a DPR change doesn't require an input poll or a new game draw.
+Fullscreen still needs a browser user activation. The existing browser
+`emscripten_sleep(0)` stays at the game present boundary, and `SDL_Delay`
+still yields in idle input loops.
+
+On `c090904`, which already includes #62 and #59, SDL initialized video and
+created a window, renderer and two textures at the menu even when it never
+swapped them. Link wrappers around the real creation calls recorded none
+in either new mode; the xBRZ run still created SDL software surfaces. All
+three matched Chromium runs (WebGL at DPR 1, software at DPR 1 and DPR 2,
+with xBRZ at DPR 2) consumed the same 12 keys before and after and reached
+the same square. Menu, dungeon, resized and help-popup images matched
+outside the animated entrance lantern. See the
+[before/after audit](browser-sdl-audit.md#after-migrating-display-and-event-setup)
+for the distinction between objects, remaining references and runtime calls.

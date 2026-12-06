@@ -31,33 +31,38 @@
 #ifdef IVAN_WASM_BROWSER
 #include "drawlist.h"
 
-namespace
-{
-  std::vector<packcol16> LastPreparedFrame;
-  bool BrowserLinearScale;
-}
-
-EM_JS(int, IvanFramePresent, (const packcol16* Pixels, int W, int H, int Linear), {
+EM_JS(int, IvanFramePresent, (const packcol16* Pixels, int W, int H), {
   var Frame = globalThis.ivanFrame;
-  return Frame && Frame.present(HEAPU16.subarray(Pixels >>> 1, (Pixels >>> 1) + W * H), W, H, !!Linear);
+  return Frame.present(HEAPU16.subarray(Pixels >>> 1, (Pixels >>> 1) + W * H), W, H);
 });
 
-EM_JS(int, IvanFrameNeedsPresent, (), {
+EM_JS(void, IvanFrameConfigure, (int W, int H, int Linear), {
   var Frame = globalThis.ivanFrame;
-  return Frame && Frame.needsPresent();
+  Frame.configure(W, H, !!Linear);
 });
 
-EM_JS(void, IvanFrameSDLPresented, (), {
+EM_JS(void, IvanFrameScale, (int Scale), {
   var Frame = globalThis.ivanFrame;
-  if(Frame) Frame.sdlPresented();
+  Frame.scale(Scale);
+});
+
+EM_JS(int, IvanFrameIsFullscreen, (), {
+  var Frame = globalThis.ivanFrame;
+  return Frame.isFullscreen();
+});
+
+EM_ASYNC_JS(void, IvanFrameToggleFullscreen, (), {
+  var Frame = globalThis.ivanFrame;
+  await Frame.toggleFullscreen();
 });
 #endif
 
+#ifndef IVAN_WASM_BROWSER
 void (*graphics::SwitchModeHandler)();
-
 SDL_Window* graphics::Window;
 SDL_Renderer* graphics::Renderer;
 SDL_Texture* graphics::Texture;
+#endif
 
 //TODO create a utility `class sregion{}` to set it's values outside here w/o using graphics::...
 struct stretchRegion //TODO all these booleans could be a single uint32? unnececessarily complicated?
@@ -118,6 +123,7 @@ void graphics::Init()
   {
     AlreadyInstalled = true;
 
+#ifndef IVAN_WASM_BROWSER
     /* --headless drops SDL_INIT_VIDEO, and with it every display the rest of
        this file would otherwise ask SDL for. The timer subsystem stays: it
        needs no device on any platform, and SDL_GetTicks/SDL_Delay are read by
@@ -131,19 +137,12 @@ void graphics::Init()
     if(SDL_Init(Subsystems))
       ABORT("Can't initialize SDL: %s", SDL_GetError());
 
-    /* Both are display and input device business: the render driver hint is
-       read by SDL_CreateRenderer, which headless never calls, and opening a
-       game controller registers browser event callbacks under Emscripten. */
-
     if(!harness::IsHeadless())
     {
       SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengl");
-
-      /* No gamepad in a browser, by decision (docs/port-log.md §11.4). */
-#ifndef IVAN_WASM_BROWSER
       SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
-#endif
     }
+#endif
 
     atexit(graphics::DeInit);
   }
@@ -154,6 +153,7 @@ void graphics::DeInit()
   delete DefaultFont;
   DefaultFont = 0;
 
+#ifndef IVAN_WASM_BROWSER
   if(Texture)
     SDL_DestroyTexture(Texture);
 
@@ -163,21 +163,25 @@ void graphics::DeInit()
   if(Window)
     SDL_DestroyWindow(Window);
   SDL_Quit();
+#endif
 }
 
+#ifndef IVAN_WASM_BROWSER
 bool bAllowMouseInFullScreen=false;
 void graphics::SetAllowMouseInFullScreen(bool b)
 {
   bAllowMouseInFullScreen=b;
 }
+#endif
 
 void graphics::SetMode(cchar* Title, cchar* IconName,
                        v2 NewRes, int NewScale, int ScalingQuality,
                        truth FullScreen)
 {
 #ifdef IVAN_WASM_BROWSER
-  BrowserLinearScale = ScalingQuality == 1;
-#endif
+  if(!harness::IsHeadless())
+    IvanFrameConfigure(NewRes.X, NewRes.Y, ScalingQuality == 1);
+#else
   /* Everything below that talks to SDL is skipped when headless; everything
      that shapes the double buffer is not, so DOUBLE_BUFFER, RES and the scale
      the rest of the game reads come out identical either way. That is the
@@ -233,6 +237,7 @@ void graphics::SetMode(cchar* Title, cchar* IconName,
   }
 
   globalwindowhandler::Init();
+#endif
 
   /* Cleared, not raw: bitmap(v2) leaves the pixels as whatever the allocator
      handed back, and iosystem::Menu fades the previous contents of the double
@@ -655,19 +660,11 @@ void graphics::BlitDBToScreen()
     return;
 
 #ifdef IVAN_WASM_BROWSER
-  // A toggle in an idle menu must be able to resubmit the exact last frame without redrawing it.
-  const auto Count = size_t(Res.X) * Res.Y;
-  LastPreparedFrame.resize(Count);
-  std::memcpy(LastPreparedFrame.data(), SrcPtr, Count * sizeof(*SrcPtr));
-
-  double Upload = 0, Submit = 0;
   const double BaseStart = Profile ? emscripten_get_now() : 0;
-  const bool Page = IvanFramePresent(SrcPtr, Res.X, Res.Y, BrowserLinearScale);
-  if(!Page)
-    PresentSDL(SrcPtr, Profile ? &Upload : nullptr, Profile ? &Submit : nullptr);
+  const bool Painted = IvanFramePresent(SrcPtr, Res.X, Res.Y);
   const double End = Profile ? emscripten_get_now() : 0;
   mapview::Present(Prepared == DoubleBuffer && Scale == 1,
-                   Upload, Submit, Page ? End - BaseStart : -1, End - FrameStart,
+                   Painted ? End - BaseStart : -1, End - FrameStart,
                    Profile ? drawlist::Renders : 0);
   emscripten_sleep(0);
 #else
@@ -675,24 +672,9 @@ void graphics::BlitDBToScreen()
 #endif
 }
 
-#ifdef IVAN_WASM_BROWSER
-void graphics::RefreshPresentation()
+#ifndef IVAN_WASM_BROWSER
+void graphics::PresentSDL(const packcol16* SrcPtr)
 {
-  if(!LastPreparedFrame.empty() && IvanFrameNeedsPresent())
-    if(!IvanFramePresent(LastPreparedFrame.data(), Res.X, Res.Y, BrowserLinearScale))
-      PresentSDL(LastPreparedFrame.data());
-}
-#endif
-
-void graphics::PresentSDL(const packcol16* SrcPtr
-#ifdef IVAN_WASM_BROWSER
-                          , double* Upload, double* Submit
-#endif
-                          )
-{
-#ifdef IVAN_WASM_BROWSER
-  const double UploadStart = Upload ? emscripten_get_now() : 0;
-#endif
   void* DestPtr;
   int Pitch;
 
@@ -707,26 +689,11 @@ void graphics::PresentSDL(const packcol16* SrcPtr
     SDL_UpdateTexture(Texture, NULL, SrcPtr, Res.X * sizeof(packcol16));
   }
 
-#ifdef IVAN_WASM_BROWSER
-  const double SubmitStart = Submit ? emscripten_get_now() : 0;
-#endif
   SDL_RenderClear(Renderer);
   SDL_RenderCopy(Renderer, Texture, NULL, NULL);
-#ifdef IVAN_WASM_BROWSER
-  // This hint also gates SDL_Delay, so disable it only for the swap.
-  SDL_SetHintWithPriority(SDL_HINT_EMSCRIPTEN_ASYNCIFY, "0", SDL_HINT_OVERRIDE);
-#endif
   SDL_RenderPresent(Renderer);
-
-#ifdef IVAN_WASM_BROWSER
-  if(Upload)
-    *Upload = SubmitStart - UploadStart;
-  if(Submit)
-    *Submit = emscripten_get_now() - SubmitStart;
-  SDL_ResetHint(SDL_HINT_EMSCRIPTEN_ASYNCIFY);
-  IvanFrameSDLPresented();
-#endif
 }
+#endif
 
 void graphics::SetScale(int NewScale)
 {
@@ -735,6 +702,10 @@ void graphics::SetScale(int NewScale)
      scale it was configured with, it just has no window to resize. */
 
   Scale = NewScale;
+#ifdef IVAN_WASM_BROWSER
+  if(!harness::IsHeadless() && Res.X && Res.Y)
+    IvanFrameScale(Scale);
+#else
   if(harness::IsHeadless())
     return;
 
@@ -746,10 +717,22 @@ void graphics::SetScale(int NewScale)
   SDL_SetWindowPosition(Window, WindowPos.X, WindowPos.Y);
   SDL_SetWindowSize(Window, Res.X * NewScale, Res.Y * NewScale);
   SDL_RenderSetScale(Renderer, NewScale, NewScale);
+#endif
 }
+
+#ifdef IVAN_WASM_BROWSER
+truth graphics::IsFullscreen()
+{
+  return !harness::IsHeadless() && IvanFrameIsFullscreen();
+}
+#endif
 
 void graphics::SwitchMode()
 {
+#ifdef IVAN_WASM_BROWSER
+  if(!harness::IsHeadless() && !harness::IsReplaying())
+    IvanFrameToggleFullscreen();
+#else
   /* Toggling fullscreen on a window that was never created. Reachable only
      from a key binding, so a headless run should never get here at all. */
 
@@ -773,6 +756,7 @@ void graphics::SwitchMode()
 
   if(SwitchModeHandler)
     SwitchModeHandler();
+#endif
 }
 
 void graphics::LoadDefaultFont(cfestring& FileName)
