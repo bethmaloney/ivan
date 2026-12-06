@@ -81,11 +81,17 @@ test('plain settings keep pages, filter, selection, focus and a replayable resul
   const Recording = `${await page.evaluate(() => globalThis.ivanHarness.text())}# end keys=${After.length}\n`;
   await writeFile(Info.outputPath('plain-list.rec'), Recording);
   const Replay = await context.newPage();
-  await Replay.route('**/ivan-page.js', async Route => {
-    const Response = await Route.fetch();
-    const Stage = `(Module.preRun ||= []).push(() => Module.FS.writeFile('/plain-list.rec', ${JSON.stringify(Recording)}));`;
-    await Route.fulfill({ response: Response, body: `${await Response.text()}\n;${Stage}\n` });
-  });
+  await Replay.addInitScript((Text) => {
+    Object.defineProperty(globalThis, 'Module', {
+      configurable: true,
+      set(Runtime: IvanModule) {
+        Object.defineProperty(globalThis, 'Module', { configurable: true, writable: true, value: Runtime });
+        const Hooks = Runtime.preRun;
+        Runtime.preRun = [...(typeof Hooks === 'function' ? [Hooks] : Hooks ?? []),
+          () => Runtime.FS!.writeFile('/plain-list.rec', Text)];
+      }
+    });
+  }, Recording);
   const Exhausted = Replay.waitForEvent('console', {
     predicate: Message => Message.text().startsWith(`harness: replay of /plain-list.rec exhausted after ${After.length} keys`)
   });
@@ -113,7 +119,45 @@ test('returning from a software prompt presents the gameplay backdrop before reo
   await expect(Dialog).toBeHidden();
 });
 
-test('the keyboard layout dispatches an alternate hotkey into the software inventory', async ({ page }) => {
+test('settings reveal the restored selection on an overflowing page', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 520 });
+  await Boot(page, Game);
+  await Press(page, [...Start, 'Backslash']);
+  const Dialog = page.locator(List);
+  const Setting = Dialog.getByRole('option', { name: /^M: Use health level descriptions/ });
+  await expect(Setting).toHaveText(/no\s*$/);
+  await expect(Setting).not.toBeInViewport();
+  await page.keyboard.press('KeyM');
+  await expect(Setting).toHaveText(/yes\s*$/);
+  await expect(Setting).toHaveAttribute('aria-selected', 'true');
+  await expect(Setting).toBeInViewport();
+});
+
+test('custom key setup clears the software assignment prompt when the list reopens', async ({ page }) => {
+  await Boot(page, Game);
+  await Press(page, [...Start, 'Backslash']);
+  await Filter(page, 'custom command and movement');
+  await page.keyboard.press('Enter');
+  const Setup = page.getByRole('dialog', { name: 'Configure custom keys:' });
+  await expect(Setup).toBeVisible();
+  const Canvas = await page.locator('#canvas').boundingBox();
+  expect(Canvas).not.toBeNull();
+  const { x, y, width } = Canvas!;
+  const Scale = width / 800;
+  const Strip = () => page.screenshot({
+    clip: { x: x + 16 * Scale, y: y + 7 * Scale, width: 540 * Scale, height: 14 * Scale }
+  });
+  const Before = await Strip();
+  await page.keyboard.press('KeyA');
+  await expect(Setup).toBeHidden();
+  await expect.poll(() => Drew(page, 'Press a key to assign to the command')).toBe(true);
+  await Press(page, ['Escape']);
+  await expect(Setup).toBeVisible();
+  expect((await Strip()).equals(Before)).toBe(true);
+});
+
+test('alternate keyboard layout shortcuts reach software inventory and Mac Option commands', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }));
   await Boot(page, Game);
   await Press(page, [...Start, 'Shift+Slash']);
   const Dialog = page.locator(List);
@@ -127,6 +171,14 @@ test('the keyboard layout dispatches an alternate hotkey into the software inven
   await expect.poll(() => Drew(page, 'Your inventory (total weight:')).toBe(true);
   await expect.poll(() => Consumed(page)).toEqual([...Before, Result]);
   await Press(page, ['Escape']);
+
+  await Press(page, ['Shift+Slash']);
+  await Filter(page, 'show weapon skills');
+  await Dialog.getByRole('listbox').dispatchEvent('keydown', {
+    key: '@', code: 'KeyL', altKey: true, bubbles: true
+  });
+  await expect(Dialog).toBeHidden();
+  await expect.poll(() => Drew(page, 'You are not experienced in any weapon skill yet!')).toBe(true);
 });
 
 test('the fullscreen list owns navigation, pointer dismiss and Space at the end', async ({ page }) => {

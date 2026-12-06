@@ -6343,7 +6343,7 @@ truth game::ConfigureCustomKeys()
 
     game::SetStandardListAttributes(fel);
     fel.AddFlags(SELECTABLE);
-    uint Select = IsRunning() ? fel.DrawPlain() : fel.Draw();
+    uint Select = IsRunning() ? fel.DrawPlain(felist::Backdrop::Present) : fel.Draw();
     if(Select==ESCAPED || Select==NOTHING_SELECTED || Select==LIST_WAS_EMPTY){
       bRet=false;
       break;

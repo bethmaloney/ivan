@@ -1,4 +1,4 @@
-import { Ctrl, Key, Translate } from '../input/keys.ts';
+import { Ctrl, IsApplePlatform, Key, Translate } from '../input/keys.ts';
 import type { ModalView } from './modal.ts';
 import { Color } from './rgb565.ts';
 
@@ -43,6 +43,7 @@ function Fold(Text: string): string {
 
 export function PlainList(Title: HTMLElement, Body: HTMLElement, Model: PlainListSnapshot,
   Finish: (Result: IvanModalResult) => void): ModalView {
+  const Apple = IsApplePlatform();
   const [Topic, ...Descriptions] = Model.description;
   StyleLine(Title, Topic);
   const Description = document.createElement('div');
@@ -256,11 +257,14 @@ export function PlainList(Title: HTMLElement, Body: HTMLElement, Model: PlainLis
     Focus();
   };
   return {
-    focus: Focus,
+    focus() {
+      Focus();
+      Highlight(true);
+    },
     middleClick: !!Model.mouse,
     dismiss: () => ({ kind: 'dismissed', ...State() }),
     key(E) {
-      const [Code] = Translate(E).keys;
+      const [Code] = Translate(E, Apple).keys;
       if(Code === (Ctrl | 0x66)) {
         Search.value = Filter;
         Search.setCustomValidity('');
