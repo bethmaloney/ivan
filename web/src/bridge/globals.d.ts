@@ -203,8 +203,8 @@ type IvanModalResult = 'dismissed' | ((
 ) & { focus: number; filter: string });
 
 interface IvanModal {
-  open(screen: 'message-history' | 'plain-list' | 'high-score-notice', snapshot: string): boolean;
-  takeResult(): IvanModalResult | undefined;
+  open(screen: 'message-history' | 'plain-list' | 'high-score-notice' | 'main-menu', snapshot: string): boolean;
+  takeResult(): IvanModalResult | { kind: 'focused'; focus: number } | undefined;
 }
 
 /* The Emscripten module object, as the page's own half of it sees it.

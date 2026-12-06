@@ -39,10 +39,32 @@ export function Events(Seen: Outbound[]): Sent[] {
   return Found;
 }
 
-export const test = Base.extend<{ outside: Outbound[] }>({
-  outside: [async ({ context, baseURL }, Use) => {
+export const test = Base.extend<{ outside: Outbound[]; browserMainMenu: boolean }>({
+  browserMainMenu: [false, { option: true }],
+  outside: [async ({ context, baseURL, browserMainMenu }, Use) => {
     const Seen: Outbound[] = [];
     const Own = new URL(baseURL ?? 'http://127.0.0.1').origin;
+
+    // Existing input and replay specs drive the software menu, including its frame and key trace.
+    if(!browserMainMenu)
+      await context.addInitScript(() => {
+        if(location.pathname !== '/play/')
+          return;
+        Object.defineProperty(globalThis, 'ivanModal', {
+          configurable: true,
+          set(Modal: IvanModal) {
+            Object.defineProperty(globalThis, 'ivanModal', {
+              configurable: true,
+              writable: true,
+              value: {
+                ...Modal,
+                open: (Screen: Parameters<IvanModal['open']>[0], Snapshot: string) =>
+                  Screen !== 'main-menu' && Modal.open(Screen, Snapshot)
+              }
+            });
+          }
+        });
+      });
 
     await context.route((Url) => /^https?:$/.test(Url.protocol) && Url.origin !== Own,
                         async (Route) => {

@@ -33,6 +33,7 @@
 #include "iconf.h"
 #include "whandler.h"
 #include "hscore.h"
+#include "mainmenu.h"
 #include "graphics.h"
 #include "save.h"
 #include "harness.h"
@@ -202,22 +203,7 @@ int main(int argc, char** argv)
 
   for(int running = 1; running;)
   {
-    int Select = iosystem::Menu(igraph::GetMenuGraphic(),
-                                v2(RES.X / 2, RES.Y / 2 - 20),
-                                CONST_S("\r"),
-                                CONST_S("Start Game\r"
-                                        "Continue Game\r"
-                                        "Configuration\r"
-                                        "Highscores\r"
-                                        "Quit\r"),
-                                LIGHT_GRAY,
-                                CONST_S("Released under the GNU\r"
-                                        "General Public License\r"
-                                        "More info: see COPYING\r"),
-                                CONST_S("IVAN v" IVAN_VERSION "\r"),
-                                ivanconfig::GetExtraMenuGraphics());
-
-    switch(Select)
+    switch(mainmenu::Draw())
     {
      case 0:
       igraph::AddOutlinesIfNeeded();

@@ -1,5 +1,6 @@
 import { IsApplePlatform, Key, Translate } from '../input/keys.ts';
 import * as Query from '../platform/query.ts';
+import { MainMenu } from './main-menu.ts';
 import { MessageHistory } from './message-history.ts';
 import * as MessageLog from './message-log.ts';
 import { PlainList, type PlainListSnapshot } from './plain-list.ts';
@@ -24,6 +25,7 @@ export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => 
     return;
 
   let View: ModalView | undefined;
+  let Menu: ReturnType<typeof MainMenu>;
   let Result: IvanModalResult | undefined;
   let Layout: PlainListSnapshot['layout'] | undefined;
   const Finish = (Value: IvanModalResult) => { Result ??= Value; };
@@ -65,8 +67,16 @@ export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => 
 
   globalThis.ivanModal = {
     open(Screen, Snapshot) {
-      if(View || Dialog.open)
+      if(Menu || View || Dialog.open)
         return false;
+
+      if(Screen === 'main-menu') {
+        if(!Query.Enabled('mainmenu') || !(Menu = MainMenu(Canvas, Snapshot)))
+          return false;
+        CaptureModalInput();
+        Menu.show();
+        return true;
+      }
 
       Title.removeAttribute('style');
       Title.classList.remove('list-columns');
@@ -109,6 +119,16 @@ export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => 
       return true;
     },
     takeResult() {
+      if(Menu) {
+        const Taken = Menu.takeResult();
+        if(Taken?.kind === 'selected') {
+          Menu.close();
+          Menu = undefined;
+          Canvas.focus({ preventScroll: true });
+          ReleaseModalInput();
+        }
+        return Taken;
+      }
       if(!View || !Result)
         return;
 

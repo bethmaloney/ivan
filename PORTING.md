@@ -59,7 +59,7 @@ on seam 1. The browser build has never been compared against a golden and is not
 
 | Crossed into `web/` | Still C++ |
 |---|---|
-| sound effects (§9.7), music (§9.8), the harness (§9.6), saves (§9.10), keyboard and pointer (§11), visible map presentation (§10), passive message log, message history, ordinary text lists, stats and player-name text | map commands and SDL fallback, panel graphics, illustrated and specialized lists, prompts and other menus |
+| sound effects (§9.7), music (§9.8), the harness (§9.6), saves (§9.10), keyboard and pointer (§11), visible map presentation (§10), passive message log, message history, ordinary text lists, stats and player-name text, main menu | map commands and SDL fallback, panel graphics, illustrated and specialized lists, prompts and other menus |
 
 `audio/` retains the playlist bridge to the page, not the native MIDI engine. `tools/web/` holds
 `shell.html`, the build tooling (`dist.py`, `serve.py`) and the landing page; **there is no
@@ -148,7 +148,7 @@ canonical Escape for the software replay instead of recording browser-local gest
 Ordinary callers opt in with `felist::DrawPlain`: in-game settings and key setup, `?` keyboard
 layout, weapon skills, stethoscope details, pet actions/orders, crafting, and the materials
 manual. Drawers, image rows and special presentation modes still use software, as do inventory,
-equipment, main menu and its configuration and save chooser, prompts and stories. The high-score
+equipment, main-menu configuration and save chooser, prompts and stories. The high-score
 screen uses the same list in read-only mode from the main menu and after a run that ranks.
 C++ loads and formats the existing score file, including the highlight for the last addition.
 Empty and incompatible files show the original notice in the same dialog frame and record
@@ -166,6 +166,19 @@ closing gestures are not gameplay input. At an opted-in list, a replay consumes 
 without opening a dialog; legacy recordings still use the software list and consume the ordinary
 keys and pointer samples. There is no save-file change. `web/e2e/plain-list.spec.ts` covers the
 actual WASM round trip, including a filtered setting and an alternate command key.
+
+### Main menu
+
+C++ supplies the numbered actions, license and version to the browser, and handles the selected
+entry through the same switch as the software menu. Continue is offered even with no saves: the
+engine's chooser decides what is loadable and what notice to show. The title images come from
+the preloaded `Graphics/Menu*.png`; the extra-graphics option still changes art and asks C++ for
+the original selection sounds. The frame-sized menu leaves the page toolbar available.
+
+The input handoff uses the browser modal mailbox, though the menu itself is not a modal dialog.
+Only the selected entry is recorded, as the equivalent `1`–`5` shortcut. The software renderer
+still handles headless, native/Node, replay, and browser visits with `?mainmenu=off`.
+`web/e2e/main-menu.spec.ts` runs against the packaged browser and creates and reloads a real save.
 
 ### What is measured, and what that does and does not cover
 
