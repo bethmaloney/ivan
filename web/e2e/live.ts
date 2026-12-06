@@ -17,17 +17,22 @@ export async function Boot(page: Page, Query = ''): Promise<void> {
 }
 
 // GET_KEY(true) discards keys typed during the preceding fade.
-export async function WaitForPoll(page: Page): Promise<void> {
+export async function WaitForPoll(page: Page, OrStory = false): Promise<void> {
   const Asked = await page.evaluate(() => globalThis.ivanInput.asked());
 
-  await expect.poll(() => page.evaluate(() => globalThis.ivanInput.asked())).toBeGreaterThan(Asked);
+  await expect.poll(() => page.evaluate(({ Asked, OrStory }) => globalThis.ivanInput.asked() > Asked
+    || (OrStory && !!document.querySelector('dialog[open][data-screen="story-page"]')),
+  { Asked, OrStory })).toBe(true);
 }
 
 export async function Press(page: Page, Keys: string[]): Promise<void> {
   for(const Each of Keys) {
     const Before = (await Consumed(page)).length;
-    await WaitForPoll(page);
-    await page.locator('#canvas').press(Each);
+    await WaitForPoll(page, true);
+    if(await page.locator('dialog[open][data-screen="story-page"]').count())
+      await page.keyboard.press(Each);
+    else
+      await page.locator('#canvas').press(Each);
     await expect.poll(async () => (await Consumed(page)).length, { message: Each })
       .toBeGreaterThan(Before);
   }

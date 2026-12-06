@@ -203,7 +203,7 @@ type IvanModalResult = 'dismissed' | ((
 ) & { focus: number; filter: string });
 
 interface IvanModal {
-  open(screen: 'message-history' | 'plain-list' | 'high-score-notice', snapshot: string): boolean;
+  open(screen: 'message-history' | 'plain-list' | 'high-score-notice' | 'story-page', snapshot: string): boolean;
   takeResult(): IvanModalResult | undefined;
 }
 

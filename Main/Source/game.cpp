@@ -785,7 +785,7 @@ truth game::Init(cfestring& loadBaseName)
       audio::LoadMIDIFile("newgame.mid", 0, 100);
       audio::SetPlaybackStatus(audio::PLAYING);
 
-      iosystem::TextScreen(CONST_S("You couldn't possibly have guessed this day would differ from any other.\n"
+      iosystem::StoryPage(CONST_S("You couldn't possibly have guessed this day would differ from any other.\n"
                                    "It began just as always. You woke up at dawn and drove off the giant spider\n"
                                    "resting on your face. On your way to work you had serious trouble avoiding\n"
                                    "the lions and pythons roaming wild around the village. After getting kicked\n"
@@ -798,7 +798,7 @@ truth game::Init(cfestring& loadBaseName)
                                    "You were summoned to the mansion of Richel Decos, the viceroy of the\n"
                                    "colony, and were led directly to him."));
 
-      iosystem::TextScreen(CONST_S("\"I have a task for you, citizen\", said the viceroy picking his golden\n"
+      iosystem::StoryPage(CONST_S("\"I have a task for you, citizen\", said the viceroy picking his golden\n"
                                    "teeth, \"The market price of bananas has taken a deep dive and yet the\n"
                                    "central government is about to raise taxes. I have sent appeals to high\n"
                                    "priest Petrus but received no response. I fear my enemies in Attnam are\n"
