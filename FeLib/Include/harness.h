@@ -16,6 +16,7 @@
 #include "typedef.h"
 
 struct mouseclick;
+struct felistresult;
 class bitmap;
 
 /*
@@ -92,6 +93,8 @@ namespace harness
 
   void RecordKey(int, const mouseclick* = nullptr);
   truth NextReplayKey(int&, mouseclick&);
+  void RecordFelistResult(const felistresult&);
+  truth ReplayFelistResult(felistresult&);
 
   /*
    * Two traces, because they die at different times.

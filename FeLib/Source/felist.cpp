@@ -17,6 +17,8 @@
 
 #include "feio.h"
 #include "felist.h"
+#include "felistresult.h"
+#include "harness.h"
 #include "messagecover.h"
 #include "graphics.h"
 #include "bitmap.h"
@@ -26,6 +28,11 @@
 #include "specialkeys.h"
 #include "festring.h"
 #include "dbgmsgproj.h"
+
+#ifdef IVAN_WASM_BROWSER
+#include "browsermodal.h"
+#include "jsonstring.h"
+#endif
 
 const felist* FelistCurrentlyDrawn = 0;
 
@@ -297,6 +304,137 @@ void felist::PrepareToReturn()
   UpdateFilterDesc();
   Entry=EntryBkp; //to be ready to proper felist::Empty() with deletion
   EntryBkp.clear();
+}
+
+uint felist::DrawPlain([[maybe_unused]] Backdrop Background)
+{
+  felistresult Replay;
+  if(harness::ReplayFelistResult(Replay))
+  {
+    messagecover Cover;
+    return FinishPlain(Replay);
+  }
+
+#ifdef IVAN_WASM_BROWSER
+  if(!EntryDrawer && !(Flags & (INVERSE_MODE | BLIT_AFTERWARDS))
+     && PageLength && !Description.empty() && browsermodal::Available()
+     && std::none_of(Entry.begin(), Entry.end(), [](const felistentry* Row)
+        { return Row->ImageKey != NO_IMAGE; }))
+  {
+    auto End = Entry.end();
+    while(End != Entry.begin() && (*(End - 1))->String.IsEmpty())
+      --End;
+    if(End == Entry.begin())
+      return Draw();
+
+    const bool Selectable = Flags & SELECTABLE;
+    const bool ShowKeys = Selectable && !(Flags & DONT_SHOW_KEYS);
+    const festring Filter = GetFilter();
+    std::string Snapshot = "{\"filter\":";
+    AppendJSONString(Snapshot, Filter.CStr(), Filter.GetSize());
+    Snapshot += ",\"filterLength\":" + std::to_string(FelistFilterLength)
+      + ",\"selected\":" + std::to_string(Selected)
+      + ",\"pageLength\":" + std::to_string(ShowKeys ? std::min(PageLength, 26U) : PageLength)
+      + ",\"selectable\":" + std::to_string(Selectable)
+      + ",\"showKeys\":" + std::to_string(ShowKeys)
+      + ",\"mouse\":" + std::to_string(bAllowMouseSelect)
+      + ",\"up\":" + std::to_string(UpKey) + ",\"down\":" + std::to_string(DownKey)
+      + ",\"background\":" + std::to_string(BackColor)
+      + ",\"selectionColor\":" + std::to_string(colSelectedBkg == TRANSPARENT_COLOR
+                                                ? BackColor : colSelectedBkg)
+      + ",\"layout\":{\"x\":" + std::to_string(Pos.X) + ",\"y\":" + std::to_string(Pos.Y)
+      + ",\"width\":" + std::to_string(Width) + ",\"frameWidth\":" + std::to_string(RES.X)
+      + ",\"frameHeight\":" + std::to_string(RES.Y) + "},\"description\":[";
+
+    const auto AppendText = [&](const festring& Text, col16 Color)
+    {
+      Snapshot += "\"text\":";
+      AppendJSONString(Snapshot, Text.CStr(), Text.GetSize());
+      Snapshot += ",\"color\":" + std::to_string(Color);
+    };
+    for(const auto* Line : Description)
+    {
+      if(Line != Description.front())
+        Snapshot += ',';
+      Snapshot += '{';
+      AppendText(Line->String, Line->Color);
+      Snapshot += '}';
+    }
+
+    Snapshot += "],\"rows\":[";
+    int Id = 0;
+    for(auto It = Entry.begin(); It != End; ++It)
+    {
+      const auto* Row = *It;
+      if(It != Entry.begin())
+        Snapshot += ',';
+      Snapshot += '{';
+      AppendText(Row->String, Row->Color);
+      Snapshot += ",\"id\":" + std::to_string(Row->Selectable ? Id : -1)
+        + ",\"key\":" + std::to_string(Row->Selectable && Id < AlternateKeyList.size()
+                                      ? AlternateKeyList[Id] : 0)
+        + ",\"margin\":" + std::to_string(Row->Marginal) + ",\"help\":";
+      AppendJSONString(Snapshot, Row->Help.CStr(), Row->Help.GetSize());
+      Snapshot += '}';
+      Id += Row->Selectable;
+    }
+    Snapshot += "]}";
+
+    if(Background == Backdrop::Present)
+      graphics::BlitDBToScreen();
+    if(browsermodal::Open("plain-list", Snapshot.c_str()))
+    {
+      messagecover Cover;
+      return FinishPlain(browsermodal::Wait());
+    }
+  }
+#endif
+  return Draw();
+}
+
+uint felist::FinishPlain(const felistresult& Result)
+{
+  specialkeys::ClearRequest();
+  const auto Fold = [](std::string Text)
+  {
+    for(char& C : Text)
+      if(C >= 'A' && C <= 'Z')
+        C += 'a' - 'A';
+    return Text;
+  };
+  const std::string Needle = Fold(Result.Filter);
+  auto End = Entry.end();
+  while(End != Entry.begin() && (*(End - 1))->String.IsEmpty())
+    --End;
+
+  int Visible = 0, Id = 0, Focus = -1;
+  for(auto It = Entry.begin(); It != End; ++It)
+    if((*It)->Selectable)
+    {
+      if(Needle.empty() || Fold((*It)->String.CStr()).find(Needle) != std::string::npos)
+      {
+        if(Id == Result.Focus)
+          Focus = Visible;
+        ++Visible;
+      }
+      ++Id;
+    }
+  if((Focus < 0 && (Visible || !Needle.empty()))
+     || (Result.Action == felistoutcome::Selected
+         && (!(Flags & SELECTABLE) || Result.Entry != Result.Focus || Focus < 0)))
+  {
+    if(harness::IsReplaying())
+      ABORT("Recorded list result does not match this list");
+    return ESCAPED;
+  }
+
+  if(Focus >= 0)
+    Selected = Focus;
+  SetFilter(Result.Filter);
+  harness::RecordFelistResult(Result);
+  if(Result.Action == felistoutcome::Selected)
+    return Result.Entry;
+  return Result.Action == felistoutcome::Finished ? NOTHING_SELECTED : ESCAPED;
 }
 
 uint felist::Draw()

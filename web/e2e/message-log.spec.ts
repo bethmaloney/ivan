@@ -75,7 +75,7 @@ test('legacy menu and prompt cover the DOM log until play resumes', async ({ pag
   await expect(Last).toContainText('There is a granite stairway upwards here.');
 
   for(const [Open, Text, Close] of [
-    ['Shift+Slash', 'Page 1/2', 'Escape'],
+    ['KeyI', 'Your inventory (total weight:', 'Escape'],
     ['Shift+KeyQ', 'Really quit? [y/N]', 'KeyN']
   ] as const) {
     await Press(page, [Open]);

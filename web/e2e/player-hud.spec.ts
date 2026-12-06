@@ -62,7 +62,7 @@ test('stats and name follow the canvas and leave covering screens alone', async 
   await expect(Name).toContainText('the neutral human');
 
   for(const [Open, Text, Close] of [
-    ['Shift+Slash', 'Page 1/2', 'Escape'],
+    ['KeyI', 'Your inventory (total weight:', 'Escape'],
     ['Shift+KeyQ', 'Really quit? [y/N]', 'KeyN']
   ] as const) {
     await Press(page, [Open]);

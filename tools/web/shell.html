@@ -344,7 +344,7 @@ button:hover {
   border: 0;
   padding: 0 .2em;
 }
-.game-modal button::before { content: '[Esc] '; color: #525252; }
+.game-modal header button::before { content: '[Esc] '; color: #525252; }
 .game-modal button:hover { color: #fff; }
 .game-modal :focus-visible { outline: 1px solid #949494; outline-offset: 1px; }
 .game-modal-body { min-height: 0; flex: 1; margin-top: .35em; gap: .2em; }
@@ -382,6 +382,64 @@ button:hover {
 .history-hint:last-child { margin-top: .35em; }
 .history-hint[hidden] { display: none; }
 .history-help { color: #949494; }
+
+.game-modal[data-screen="plain-list"] {
+  --w: min(98vw, max(var(--list-width), min(24rem, 98vw)));
+  --top: clamp(1dvh, var(--list-y), 40dvh);
+  left: clamp(1vw, var(--list-x), calc(99vw - var(--w)));
+  max-height: min(max(min(var(--list-height), calc(403 * var(--u))), 50dvh), calc(99dvh - var(--top)));
+}
+.list-description, .list-help {
+  flex: none;
+  overflow: auto;
+  max-height: min(12em, 28dvh);
+  scrollbar-width: thin;
+  scrollbar-color: #525252 #000;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.list-description { padding: 0 calc(13 * var(--u)); }
+.list-description:empty { display: none; }
+.game-modal[data-screen="plain-list"] h2, .list-description > div, .list-row {
+  color: var(--line-color, #fff);
+}
+.list-rows {
+  flex: 1 1 auto;
+  min-height: 2em;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #525252 #000;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  touch-action: pan-y;
+  background: var(--list-background);
+}
+.game-modal .list-rows:focus-visible { outline-color: #525252; outline-offset: -1px; }
+.list-row {
+  padding: .08em calc(13 * var(--u));
+  padding-inline-start: calc(13 * var(--u) + var(--hanging));
+  text-indent: calc(-1 * var(--hanging));
+}
+.list-row[role="option"] { user-select: none; }
+.list-rows[data-pointer="on"] .list-row[role="option"] { cursor: pointer; }
+.list-row[aria-selected="true"] {
+  background: var(--list-selected);
+  box-shadow: inset 2px 0 #525252;
+  color: #fff;
+}
+.list-letter, .list-columns { font-family: 'IBM Plex Mono', monospace; }
+.list-columns { font-size: .86em; }
+.list-footer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .4em;
+  padding: .25em calc(13 * var(--u)) 0;
+  text-align: center;
+}
+.list-footer button { white-space: nowrap; }
+.list-footer button:disabled { opacity: .45; }
 
 /* ---- loading ----------------------------------------------------------- */
 

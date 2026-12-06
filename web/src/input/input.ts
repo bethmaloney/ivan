@@ -1,7 +1,7 @@
 /* The canvas's key events, queued as ints for PollEvents to pull. Nothing here
    calls into wasm. web/README.md and docs/port-log.md §11 have the rest. */
 
-import { Text, Translate } from './keys.ts';
+import { IsApplePlatform, Text, Translate } from './keys.ts';
 import type { Pressed } from './keys.ts';
 import * as Pointer from './pointer.ts';
 
@@ -166,7 +166,7 @@ export function Install(): boolean {
 
   Pointer.Install(Canvas, () => !ModalOwnsInput);
 
-  const Apple = /^(Mac|iP)/.test(navigator.platform);
+  const Apple = IsApplePlatform();
 
   /* Stand-by animation depends on page focus, not which element has it. */
 

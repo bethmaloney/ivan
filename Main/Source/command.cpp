@@ -1197,7 +1197,7 @@ truth commandsystem::ShowKeyLayout(character* Who)
   game::SetStandardListAttributes(List);
   List.SetAlternateKeyList(Keys);
   if(Who) List.AddFlags(SELECTABLE | DONT_SHOW_KEYS);
-  int Result = List.Draw();
+  int Result = Who ? List.DrawPlain() : List.Draw();
   if(Who && Result >= 0 && Result < Keys.size()) {
     bool HasActed = false, ValidKeyPressed = false;
     Who->PerformPlayerCommand(Keys[Result], HasActed, ValidKeyPressed);
@@ -2143,7 +2143,7 @@ truth commandsystem::ShowWeaponSkills(character* Char)
   if(Something)
   {
     game::SetStandardListAttributes(List);
-    List.Draw();
+    List.DrawPlain();
   }
   else
     ADD_MESSAGE("You are not experienced in any weapon skill yet!");

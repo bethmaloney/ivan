@@ -13,6 +13,7 @@
 #include "harness.h"
 #include "messagecover.h"
 #include "uisnapshot.h"
+#include "jsonstring.h"
 
 namespace
 {
@@ -96,7 +97,7 @@ playerhud::playerhud(cfestring& Name)
   if(Publish)
   {
     Snapshot = "{\"name\":";
-    uisnapshot::AppendJSONString(Snapshot, Name.CStr(), Name.GetSize());
+    AppendJSONString(Snapshot, Name.CStr(), Name.GetSize());
     Snapshot += ",\"rows\":[";
   }
 }
@@ -115,11 +116,11 @@ void playerhud::Append(int Row, col16 Color, cchar* Label, cfestring* Value, con
   FirstRow = false;
 
   Snapshot += "{\"row\":" + std::to_string(Row) + ",\"color\":" + std::to_string(Color) + ",\"label\":";
-  uisnapshot::AppendJSONString(Snapshot, Label, std::strlen(Label));
+  AppendJSONString(Snapshot, Label, std::strlen(Label));
   if(Value)
   {
     Snapshot += ",\"value\":";
-    uisnapshot::AppendJSONString(Snapshot, Value->CStr(), Value->GetSize());
+    AppendJSONString(Snapshot, Value->CStr(), Value->GetSize());
   }
   if(Base)
     Snapshot += ",\"base\":" + std::to_string(*Base);

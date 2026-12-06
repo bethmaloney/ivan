@@ -3775,7 +3775,7 @@ void materialmanual::FinishReading(character* Reader)
       List.AddEntry(Entry, Material[c]->GetColor());
     }
 
-    List.Draw();
+    List.DrawPlain();
 
     for(c = 0; c < Material.size(); ++c)
       delete Material[c];

@@ -3233,7 +3233,7 @@ truth craftcore::Craft(character* Char) //TODO currently this is an over simplif
     craftRecipes.ClearFilter();
     updateCraftDesc();
     craftRecipes.SetPageLength(11);
-    sel = craftRecipes.Draw(); DBG1(sel);
+    sel = craftRecipes.DrawPlain(); DBG1(sel);
 
     if(sel & FELIST_ERROR_BIT)
       return false;
@@ -3276,7 +3276,7 @@ truth craftcore::Craft(character* Char) //TODO currently this is an over simplif
 
       fsDo<<" which crafting action?";
       LSusp.AddDescription(fsDo,col);
-      uint Sel = LSusp.Draw();
+      uint Sel = LSusp.DrawPlain();
       if(Sel<vSuspended.size()){ //TODO is necessary to check esc key, error bit etc?
         bool bErase=true;
         if(bResume)

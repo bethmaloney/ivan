@@ -26,6 +26,7 @@
 #include "message.h"
 #include "messagecover.h"
 #include "uisnapshot.h"
+#include "jsonstring.h"
 #include "festring.h"
 #include "felist.h"
 #include "game.h"
@@ -51,7 +52,6 @@ int msgsystem::LastMessageLines;
 
 namespace
 {
-  using uisnapshot::AppendJSONString;
   constexpr int LogX = 13;
   constexpr uint LogRows = 8;
   bool PublishLog = false;

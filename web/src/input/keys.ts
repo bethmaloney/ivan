@@ -87,6 +87,10 @@ export function Text(Value: string): number {
   return Code >= 0x20 && Code < 0x7F ? Code : 0;
 }
 
+export function IsApplePlatform(): boolean {
+  return /^(Mac|iP)/.test(navigator.platform);
+}
+
 /* On macOS Option types layout-specific characters; elsewhere AltGr identifies itself. */
 
 export function Translate(E: Pressed, Apple = false): Translated {
