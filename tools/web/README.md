@@ -25,8 +25,9 @@ textarea — a page that advertises what built the thing rather than what the th
 **Four things are load-bearing, because the runtime and the page's own bundle reach into them by
 name.**
 
-- **`id="canvas"`** — Emscripten's SDL2 port looks the canvas up by that id at video init. Rename it
-  and the game has nothing to draw on.
+- **`id="canvas"`** — Emscripten's SDL2 port looks up that id at video init. The page still
+  uses it for input, focus and layout. `id="software-canvas"` presents the same logical
+  framebuffer above it when WebGL is selected, below the WebGL map and DOM UI.
 - **`var Module`, global, before `ivan.js` loads.** `ivan.js` opens with
   `var Module = typeof Module != 'undefined' ? Module : {}`, and the bundle takes the same object, so
   the canvas, the status hooks, the `preRun` hook and run dependency that hold startup back for

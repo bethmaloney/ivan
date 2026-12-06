@@ -89,8 +89,9 @@ phase C retires; this is what is left standing to check the page's input against
 **The phase C comparison is opt-in and offscreen.** The browser can shadow the whole logical
 map at every render of the four committed corpora, including the world map, and compare integer
 WebGL2 against the C++ software double buffer (§10.8). Separately, WebGL is the default
-visible map layer on an interactive browser visit. SDL still draws and presents the complete
-frame for opt-out and fallback. The offscreen comparison and the existing frame and draw
+visible map layer on an interactive browser visit. The same choice presents the complete
+software frame through Canvas 2D, even when the map is hidden or its context fails. Opting
+out uses the old SDL presenter. The offscreen comparison and the existing frame and draw
 goldens stay in force. See [renderer selection and oracle boundaries](docs/webgl-map-switch.md).
 
 **Phase D starts with the passive log, not the font renderer.** `msgsystem::Draw` takes the same
@@ -241,7 +242,7 @@ stops cancelling key events for the whole window — measured, with those three 
 anywhere on the page cannot be typed into at all (§11.2). On the browser target the ten SDL
 Emscripten mouse, wheel and touch callbacks are unregistered, not just ignored: even ignored events
 would invoke SDL's Wasm callbacks, and its touch-end handler cancels unconditionally (§11.6).
-SDL still owns video and window events.
+SDL still owns video setup, window sizing and window events.
 
 **Keys go to the game only while the canvas has focus**, and only an event the table translates has
 its default cancelled, so `Ctrl+R`, `F5`, `F12` and every other browser shortcut the game has no use
@@ -259,9 +260,9 @@ click on one of the two buttons hands focus back.
 | 5 | SDL out of browser input: a neutral key type for the four `SDL_Keycode` leaks, `SDL_GetTicks`/`SDL_Delay` replaced | `SDL_Init` itself waits for phase C |
 
 One coupling with the graphics track, in either order: **input only arrives at a yield**, and two
-loops — the death screen's `while(!READ_KEY())` and a multi-turn action's `WAIT_FOR_KEY_DOWN` — yield
-only because `SDL_RenderPresent` does (`emscripten_sleep(0)` in the port's swap). When phase C takes
-the present away, whoever lands second puts an explicit yield where it was.
+loops — the death screen's `while(!READ_KEY())` and a multi-turn action's `WAIT_FOR_KEY_DOWN` — rely
+on the explicit `emscripten_sleep(0)` at the browser's frame-present boundary. It applies equally
+to the page and SDL presenters.
 
 ## Builds
 

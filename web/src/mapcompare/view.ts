@@ -2,7 +2,7 @@ import * as Query from '../platform/query.ts';
 import { Presenter } from './present.ts';
 import { Inside, Renderer, Require } from './renderer.ts';
 import type { Rect, Timings } from './renderer.ts';
-import { Available, Select, Selection } from './setting.ts';
+import { Available } from './setting.ts';
 import { Show } from './status.ts';
 import type { Status } from './status.ts';
 import type { Fallback, MapTelemetry } from '../analytics/map.ts';
@@ -11,15 +11,12 @@ export { Renderer, UnsupportedDraw } from './renderer.ts';
 
 const NoPixels = new Uint8Array(0);
 
-export function Install(Activate: boolean, Telemetry?: MapTelemetry) {
+export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
   const SDL = document.querySelector<HTMLCanvasElement>('#canvas');
-  const Button = document.querySelector<HTMLButtonElement>('#webgl-map');
+  const Base = document.querySelector('#software-canvas') ?? SDL;
   const Allowed = !!SDL && Available();
   const Profile = Query.Setting('mapprofile') === 'on';
   const Timing = Profile || !!(IVAN_POSTHOG_KEY && Telemetry);
-  let Enabled = Activate || Selection() === 'on';
-  if(Activate)
-    Select(true);
   let Failure: string | null = null;
   let Canvas: HTMLCanvasElement | null = null;
   let GPU: Renderer | null = null;
@@ -32,7 +29,7 @@ export function Install(Activate: boolean, Telemetry?: MapTelemetry) {
   let Backdrop = { resets: 0, copiedPixels: 0, skippedPixels: 0 };
   const GL: Timings = { upload: 0, submit: 0 };
   const Frames: { visible: boolean; sdlUpload: number; sdlSubmit: number; glUpload: number;
-                  glSubmit: number; presentCpu: number; interval: number }[] = [];
+                  glSubmit: number; pageBase: number | null; presentCpu: number; interval: number }[] = [];
   let Last = 0;
   let Reported: Status | undefined;
 
@@ -50,7 +47,7 @@ export function Install(Activate: boolean, Telemetry?: MapTelemetry) {
 
   function Reason(State: Status): string | null {
     if(State === 'idle')
-      return 'Waiting for the first map frame; menus use SDL';
+      return 'Waiting for the first map frame; showing the software frame';
     if(State === 'software')
       return 'The current frame uses the software renderer';
     return Failure;
@@ -61,10 +58,6 @@ export function Install(Activate: boolean, Telemetry?: MapTelemetry) {
     if(Reported === Next)
       return;
     Reported = Next;
-    if(Button) {
-      Button.disabled = !Allowed;
-      Button.setAttribute('aria-pressed', String(Enabled && Allowed));
-    }
     Show(Next, Reason(Next));
   }
 
@@ -87,19 +80,6 @@ export function Install(Activate: boolean, Telemetry?: MapTelemetry) {
     return false;
   }
 
-  Button?.addEventListener('click', (Event) => {
-    Enabled = !Enabled;
-    Failure = null;
-    if(!Enabled) {
-      if(IVAN_POSTHOG_KEY)
-        Telemetry?.fallback('opt_out');
-      Release();
-    }
-    Select(Enabled);
-    Update();
-    if(Event.detail > 0)
-      SDL?.focus();
-  });
   Update();
 
   const Stream = {
@@ -133,7 +113,7 @@ export function Install(Activate: boolean, Telemetry?: MapTelemetry) {
             if(Canvas === New)
               Fail('WebGL2 context lost; toggle WebGL off and on to retry', IVAN_POSTHOG_KEY ? 'context_loss' : undefined);
           });
-          SDL.after(New);
+          Base?.after(New);
           Canvas = New;
           GPU = new Renderer([W, H], [TW, TH], !!(Planes & 1), 'exact', New, Timing ? GL : undefined);
           Present = Presenter(GPU, Timing ? GL : undefined);
@@ -197,12 +177,22 @@ export function Install(Activate: boolean, Telemetry?: MapTelemetry) {
 
   return {
     stream: Stream,
+    enable(Choice: boolean): void {
+      Enabled = Choice;
+      Failure = null;
+      if(!Enabled) {
+        if(IVAN_POSTHOG_KEY)
+          Telemetry?.fallback('opt_out');
+        Release();
+      }
+      Update();
+    },
     tracking(): boolean { return Ready; },
     visible(): boolean { return !!Canvas && !Canvas.hidden && !!GPU && !GPU.gl.isContextLost(); },
     profile(): boolean { return Profile || !!(IVAN_POSTHOG_KEY && Telemetry?.active()); },
 
     present(Compatible: number, Mask: Uint8Array, Upload: number, Submit: number, Frame: number, Renders = 0,
-            Resets = 0, CopiedPixels = 0, SkippedPixels = 0): void {
+            Resets = 0, CopiedPixels = 0, SkippedPixels = 0, Page = -1): void {
       if(Profile && Resets !== Backdrop.resets)
         Backdrop = { resets: Resets, copiedPixels: CopiedPixels, skippedPixels: SkippedPixels };
       let Visible = false;
@@ -225,12 +215,13 @@ export function Install(Activate: boolean, Telemetry?: MapTelemetry) {
         }
       }
       if(IVAN_POSTHOG_KEY)
-        Telemetry?.present(Renders, Visible, Upload + (Visible ? GL.upload : 0), Submit + (Visible ? GL.submit : 0));
+        Telemetry?.present(Renders, Visible, Upload + (Visible ? GL.upload : 0), Submit + (Visible ? GL.submit : 0), Page);
       if(Profile) {
         if(Frames.length < 4096) {
           const Now = performance.now();
           Frames.push({ visible: Visible, sdlUpload: Upload, sdlSubmit: Submit, glUpload: GL.upload,
-                        glSubmit: GL.submit, presentCpu: Frame + Now - Start, interval: Last ? Now - Last : 0 });
+                        glSubmit: GL.submit, pageBase: Page >= 0 ? Page : null,
+                        presentCpu: Frame + Now - Start, interval: Last ? Now - Last : 0 });
           Last = Now;
         }
       }

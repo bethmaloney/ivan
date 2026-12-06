@@ -3,11 +3,11 @@ export type Status = 'off' | 'unavailable' | 'loading' | 'idle' | 'active' | 'so
 const Labels: Record<Status, string> = {
   off: 'WebGL off · SDL',
   unavailable: 'WebGL unavailable',
-  loading: 'WebGL loading · SDL',
+  loading: 'WebGL loading · software frame',
   idle: 'WebGL on · waiting for a map',
   active: 'WebGL map active',
-  software: 'WebGL paused · SDL frame',
-  failed: 'Using SDL'
+  software: 'WebGL paused · software frame',
+  failed: 'Using software frame'
 };
 
 export function Show(State: Status, Reason: string | null): void {

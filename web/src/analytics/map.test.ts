@@ -113,3 +113,20 @@ test('hide, pagehide and runtime exit share a single send', () => {
     }
   }
 });
+
+test('a lost map reports the page-owned base and does not mix its SDL timings', () => {
+  let Time = 0;
+  const Map = Collect(() => ++Time);
+  Map.present(1, false, 3, 4);
+  Map.present(2, true, 5, 6, 1);
+  Map.fallback('context_loss');
+  Map.present(3, false, 0, 0, 2);
+  Map.present(4, false, 0, 0, 3);
+  const Props = Map.finish();
+  equal(Props?.renderer, 'canvas2d');
+  equal(Props?.fallback_reason, 'context_loss');
+  equal(Props?.webgl_presents, 1);
+  equal(Props?.upload_median_ms, 0);
+  equal(Props?.submit_median_ms, 2.5);
+  equal(Props?.interval_samples, 1);
+});

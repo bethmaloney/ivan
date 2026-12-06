@@ -118,12 +118,13 @@ for(const Mode of ['webgl', 'sdl', 'refused'] as const) {
       await expect(page.locator('#map-canvas')).toBeVisible();
     else if(Mode === 'refused')
       await expect(page.locator('#webgl-status')).toContainText('WebGL2 unavailable');
-    const Expected = await page.evaluate(WebGL => {
+    const Expected = await page.evaluate(Mode => {
       const GL = Module.ctx;
       const SDLDriver = GL?.getParameter(GL.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? GL.RENDERER);
-      return { build: ivanPage.build, gpu: WebGL ? ivanMapView.stats().driver : SDLDriver };
-    }, Rendered);
-    expect(Expected.gpu).toEqual(expect.any(String));
+      const gpu = Mode === 'webgl' ? ivanMapView.stats().driver : Mode === 'sdl' ? SDLDriver : null;
+      return { build: ivanPage.build, gpu };
+    }, Mode);
+    expect(Expected.gpu).toEqual(Mode === 'refused' ? null : expect.any(String));
     expect(Reports()).toHaveLength(0);
 
     if(Rendered) {
@@ -145,7 +146,7 @@ for(const Mode of ['webgl', 'sdl', 'refused'] as const) {
 
     const Props = Reports()[0]!.properties;
     expect(Props).toMatchObject({
-      ...Expected, renderer: Rendered ? 'webgl' : 'sdl', fallback: !Rendered,
+      ...Expected, renderer: Rendered ? 'webgl' : Mode === 'sdl' ? 'sdl' : 'canvas2d', fallback: !Rendered,
       fallback_reason: Rendered ? null : Mode === 'sdl' ? 'opt_out' : 'creation_failure',
       renders: expect.any(Number), presents: expect.any(Number), webgl_presents: expect.any(Number),
       interval_samples: expect.any(Number)

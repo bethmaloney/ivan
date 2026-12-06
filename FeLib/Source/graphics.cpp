@@ -30,6 +30,27 @@
 #include "mapview.h"
 #ifdef IVAN_WASM_BROWSER
 #include "drawlist.h"
+
+namespace
+{
+  std::vector<packcol16> LastPreparedFrame;
+  bool BrowserLinearScale;
+}
+
+EM_JS(int, IvanFramePresent, (const packcol16* Pixels, int W, int H, int Linear), {
+  var Frame = globalThis.ivanFrame;
+  return Frame && Frame.present(HEAPU16.subarray(Pixels >>> 1, (Pixels >>> 1) + W * H), W, H, !!Linear);
+});
+
+EM_JS(int, IvanFrameNeedsPresent, (), {
+  var Frame = globalThis.ivanFrame;
+  return Frame && Frame.needsPresent();
+});
+
+EM_JS(void, IvanFrameSDLPresented, (), {
+  var Frame = globalThis.ivanFrame;
+  if(Frame) Frame.sdlPresented();
+});
 #endif
 
 void (*graphics::SwitchModeHandler)();
@@ -154,6 +175,9 @@ void graphics::SetMode(cchar* Title, cchar* IconName,
                        v2 NewRes, int NewScale, int ScalingQuality,
                        truth FullScreen)
 {
+#ifdef IVAN_WASM_BROWSER
+  BrowserLinearScale = ScalingQuality == 1;
+#endif
   /* Everything below that talks to SDL is skipped when headless; everything
      that shapes the double buffer is not, so DOUBLE_BUFFER, RES and the scale
      the rest of the game reads come out identical either way. That is the
@@ -631,7 +655,43 @@ void graphics::BlitDBToScreen()
     return;
 
 #ifdef IVAN_WASM_BROWSER
-  const double UploadStart = Profile ? emscripten_get_now() : 0;
+  // A toggle in an idle menu must be able to resubmit the exact last frame without redrawing it.
+  const auto Count = size_t(Res.X) * Res.Y;
+  LastPreparedFrame.resize(Count);
+  std::memcpy(LastPreparedFrame.data(), SrcPtr, Count * sizeof(*SrcPtr));
+
+  double Upload = 0, Submit = 0;
+  const double BaseStart = Profile ? emscripten_get_now() : 0;
+  const bool Page = IvanFramePresent(SrcPtr, Res.X, Res.Y, BrowserLinearScale);
+  if(!Page)
+    PresentSDL(SrcPtr, Profile ? &Upload : nullptr, Profile ? &Submit : nullptr);
+  const double End = Profile ? emscripten_get_now() : 0;
+  mapview::Present(Prepared == DoubleBuffer && Scale == 1,
+                   Upload, Submit, Page ? End - BaseStart : -1, End - FrameStart,
+                   Profile ? drawlist::Renders : 0);
+  emscripten_sleep(0);
+#else
+  PresentSDL(SrcPtr);
+#endif
+}
+
+#ifdef IVAN_WASM_BROWSER
+void graphics::RefreshPresentation()
+{
+  if(!LastPreparedFrame.empty() && IvanFrameNeedsPresent())
+    if(!IvanFramePresent(LastPreparedFrame.data(), Res.X, Res.Y, BrowserLinearScale))
+      PresentSDL(LastPreparedFrame.data());
+}
+#endif
+
+void graphics::PresentSDL(const packcol16* SrcPtr
+#ifdef IVAN_WASM_BROWSER
+                          , double* Upload, double* Submit
+#endif
+                          )
+{
+#ifdef IVAN_WASM_BROWSER
+  const double UploadStart = Upload ? emscripten_get_now() : 0;
 #endif
   void* DestPtr;
   int Pitch;
@@ -648,7 +708,7 @@ void graphics::BlitDBToScreen()
   }
 
 #ifdef IVAN_WASM_BROWSER
-  const double SubmitStart = Profile ? emscripten_get_now() : 0;
+  const double SubmitStart = Submit ? emscripten_get_now() : 0;
 #endif
   SDL_RenderClear(Renderer);
   SDL_RenderCopy(Renderer, Texture, NULL, NULL);
@@ -659,12 +719,12 @@ void graphics::BlitDBToScreen()
   SDL_RenderPresent(Renderer);
 
 #ifdef IVAN_WASM_BROWSER
-  const double End = Profile ? emscripten_get_now() : 0;
-  mapview::Present(Prepared == DoubleBuffer && Scale == 1,
-                   SubmitStart - UploadStart, End - SubmitStart, End - FrameStart,
-                   Profile ? drawlist::Renders : 0);
+  if(Upload)
+    *Upload = SubmitStart - UploadStart;
+  if(Submit)
+    *Submit = emscripten_get_now() - SubmitStart;
   SDL_ResetHint(SDL_HINT_EMSCRIPTEN_ASYNCIFY);
-  emscripten_sleep(0);
+  IvanFrameSDLPresented();
 #endif
 }
 
