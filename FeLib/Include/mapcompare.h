@@ -17,6 +17,10 @@ namespace mapcompare
             v2 Src, v2 Dst, v2 Size, unsigned Arg, unsigned Color, unsigned Custom);
   void Cut(const char* Reason);
   bool IsTile(const bitmap* Bitmap);
+  bool Visible();
+  bool LookSourceUncovered(const bitmap* Target, v2 Origin, v2 Size);
+  void LookZoom(v2 Source, v2 Dest, v2 Extent, int Factor, bool XBRZ, bool Independent);
+  void ClearLookZoom();
   void End();
   bool TrackingBacking(const bitmap* Bitmap);
   void ResetBackdrop(const bitmap* Background, bitmap* Target, v2 Left, v2 Right, v2 Origin, v2 Extent);

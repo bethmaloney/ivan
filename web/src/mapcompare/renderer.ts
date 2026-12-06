@@ -503,8 +503,8 @@ export class Renderer {
     return Target === this.map && Kind !== 1 ? [Left, Top, Right - Left, Bottom - Top] : null;
   }
 
-  compose(Draw: (Map: WebGLTexture) => void): void {
-    Draw(this.map.state.texture);
+  compose(Draw: (Map: WebGLTexture, Size: Point) => void): void {
+    Draw(this.map.state.texture, this.map.size);
     this.gl.useProgram(this.program);
   }
 
