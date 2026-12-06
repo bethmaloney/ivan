@@ -32,6 +32,7 @@ typedef void (*bitmapeditor)(bitmap*, truth);
 
 namespace drawlist
 {
+  class composite;
   extern bitmap* Target;
   truth InterceptFastBlit(const bitmap*, bitmap*);
   truth InterceptFastBlitPos(const bitmap*, bitmap*, v2);
@@ -57,6 +58,7 @@ class bitmap
 {
  public:
   friend class cachedfont;
+  friend class drawlist::composite;
   bitmap(cfestring&);
   bitmap(cbitmap*, int = 0, truth = true);
   bitmap(v2);

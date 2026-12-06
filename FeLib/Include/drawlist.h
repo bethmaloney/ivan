@@ -47,7 +47,8 @@
    The group needs no nesting. Every command already carries its own
    destination, so the group's commands sit in the one list in the order they
    were made, and the replay rebuilds the scratch tile and consumes it at
-   exactly the point it always was consumed.
+   exactly the point it always was consumed. A complete, supported group can
+   use the target's RGB rows directly instead of copying them in and out.
 
    Two barriers keep the rest safe:
 
@@ -107,6 +108,7 @@ namespace drawlist
     const bitmap* Source;
     blitdata Data;
     uchar Op;
+    bool CompositeSeed = false;
   };
 
   /* drawlist::Target is declared in bitmap.h, where the two inline FastBlits
@@ -121,6 +123,7 @@ namespace drawlist
   extern ulong Renders;         /* capture windows closed */
   extern ulong Peak;            /* longest list any one window held */
   extern ulong Composites;      /* composite windows opened */
+  extern ulong InPlaceComposites; /* complete tiles replayed without RGB copies */
   extern ulong Taken;           /* commands kept rather than replayed */
   extern ulong Sublists;        /* windows they were taken through */
 
@@ -205,8 +208,8 @@ namespace drawlist
   /* A composite: for as long as one is open, writes into Buffer are recorded
      alongside the writes into the target instead of running now. The stamp
      that ends the composite is an ordinary command whose source is Buffer, so
-     the whole group is deferred together and the shared tile is written and
-     read entirely inside the replay. */
+     the whole group is deferred together. The scratch RGB is private to the
+     group: it is seeded before use and not consumed after the stamp. */
 
   class composite
   {
@@ -214,6 +217,8 @@ namespace drawlist
     composite(bitmap*, const bitmap*);
     ~composite() { Scratch = Outer; }
    private:
+    friend void Flush();
+    static size_t ReplayInPlace(size_t, bitmap*);
     bitmap* Outer;
   };
 

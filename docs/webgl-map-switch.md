@@ -117,17 +117,51 @@ the visible-map module is loaded (including profiling with `?webgl=off`). An
 active `?mapcompare=...` offscreen probe leaves the visible-map bridge on its
 placeholder; its zero backdrop counts are not measurements.
 
-**This does not stop replaying normal map commands in software.** The character
-composite reads the in-progress map into scratch, and alpha/effects read the
-destination. After the map window, look/zoom and xBRZ can read the bitmap; the
-cursor, outlines, prompts and other late overlays share it. The coverage mask
-describes software writes, not which underlying pixels software reads. Also,
-the visible layer deliberately falls through to software for uninitialised
-texels, fully covered frames and unsupported composition. Before skipping
-steady-state software raster, make map inputs and retained pixels independent
-of those readers; establish an explicit, complete backdrop/retained-tile
-rebuild and a current source for software composition and fallback. A context
-loss during a draw cannot recover missing data by reading the lost GL context.
+## Character composite copies and remaining reads
+
+`humanoid::DrawBodyParts` records a `blit scratch src=target`, then priority,
+body, equipment and fluid layers, then a `fastpos target src=scratch`. The
+trace and WebGL still get those commands unchanged. In software, a complete,
+in-bounds group with only supported row-based operations borrows the map's
+RGB rows during replay. The priority plane stays local to the tile. Opaque
+writes and mask holes no longer need an RGB copy in or out; alpha blends still
+read the exact preceding RGB pixel, whether terrain or an earlier part.
+Groups split by a source-alias flush, unsupported operations or geometry, and
+uncaptured draws such as list portraits keep the copy path. Traced runs report
+the number of in-place composites; each 16×16 group avoids two 256-pixel
+copies, not the layer raster or any upload.
+
+Matched native replays against `ea98345` kept the frame, draw, game and state
+traces byte-identical. `autoplay-2000` replayed 3,471 of 3,762 composites in
+place (1,777,152 RGB565 pixel copies avoided); `effects/beams` replayed 44 of
+44 in place (22,528 pixel copies avoided). These are work counts, not timings.
+
+**Ordinary map raster is still running in software.** These boundaries still
+need current CPU pixels:
+
+- **Inside the map:** priority-alpha blits, non-priority alpha blits and fluid
+  drips read the destination; incomplete character groups still seed scratch
+  from the target. The map is dirty-drawn, so unmodified pixels survive from
+  earlier draws. Beam/particle writes also land between map draws; their
+  cleanup requests a tile redraw, and the opt-in oracle compares their result
+  against the software bitmap.
+- **After the map:** `game::DrawEverythingNoBlit` samples the cursor tile for
+  look zoom. `graphics::PrepareBuffer` samples the double buffer for stretched
+  regions (including xBRZ). `game::PositionQuestion` help and software lists
+  can snapshot and restore the backing bitmap. The HUD, cursor, outlines and
+  other overlays still share the prepared frame; coverage tracks where they
+  write, not where any of them read.
+- **At present and on restore:** SDL uploads and swaps the complete prepared
+  frame first. WebGL can expose those pixels for uninitialised texels, full
+  software coverage and incompatible frames, or leave all of SDL visible on
+  loss/opt-out. Retry rebuilds the GPU map through subsequent dirty draws; it
+  does not read a lost context, upload a stored map, or suspend software in
+  the meantime.
+
+Before omitting ordinary software raster, establish a complete reconstruction
+of the backdrop and retained tiles at an explicit boundary. The first frame
+that needs software composition or fallback must already have a current
+source, including when context loss happens between draw and present.
 
 ## Proving a browser package is SDL-free
 
