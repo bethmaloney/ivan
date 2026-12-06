@@ -112,7 +112,10 @@ software work can read them. The resulting RGB565 buffer and coverage are
 unchanged; nothing has to catch up when a context is lost or the player opts
 out. An inactive or failed WebGL layer, active draw capture, or incompatible
 copy geometry uses the original copy. `?mapprofile=on` exposes cumulative
-`ivanMapView.stats().backdrop` reset, copied-pixel and skipped-pixel counts.
+`ivanMapView.stats().backdrop` reset, copied-pixel and skipped-pixel counts when
+the visible-map module is loaded (including profiling with `?webgl=off`). An
+active `?mapcompare=...` offscreen probe leaves the visible-map bridge on its
+placeholder; its zero backdrop counts are not measurements.
 
 **This does not stop replaying normal map commands in software.** The character
 composite reads the in-progress map into scratch, and alpha/effects read the
