@@ -591,7 +591,7 @@ the PostHog project's settings is where that is turned off, not here.
 The map event reports the active map renderer (`webgl` or `sdl`, ignoring brief
 SDL-only overlays) and the most recent WebGL failure (`creation_failure`, `context_loss`,
 `load_failure`, `render_failure`), or `opt_out` for an explicit SDL choice.
-Ordinary SDL default use without a failure is not a fallback. `gpu` is the
+An SDL frame alone, without an opt-out or failure, is not a fallback. `gpu` is the
 WebGL driver string `ivanMapView.stats()` shows, or the same query on the
 existing SDL WebGL context at the first map present (`null` if unavailable).
 It can distinguish GPU and
@@ -748,17 +748,20 @@ off and says so on the page, which loses that session's progress but not the run
 already stored. A browser with no `navigator.locks` at all is not a reason to
 stop saving.
 
-## Experimental WebGL map
+## WebGL map
 
-SDL is the default. Use **WebGL** above the game to opt in or switch back
-without reloading. The button remembers the choice in this browser. Add
-`?webgl=on` or `?webgl=off` to override it for one page load. Start or continue
-a game to see the map; the main menu is still entirely SDL. The status above
-the game says when WebGL is waiting for a map, active, or using SDL. If WebGL
-fails, play continues on SDL. Toggle off and on to retry. Stretched SDL frames
+WebGL is the default for the map in interactive browser play. Use **WebGL**
+above the game to switch live between WebGL and SDL. The button remembers the
+choice in this browser; `?webgl=on` or `?webgl=off` overrides it for one page
+load without saving. Start or continue a game to see the map; the main menu is
+still entirely SDL. The status above the game says when WebGL is waiting for
+a map, active, or using SDL. If WebGL fails, play continues on SDL without
+changing the saved choice. Toggle off and on to retry. Stretched SDL frames
 (including xBRZ) stay entirely on SDL.
 
 The offscreen `?mapcompare=...` oracle and visible WebGL are mutually exclusive.
+`?headless` and `?page=off` disable the visible map, and browser `?replay=…`
+keeps its previous opt-in policy. Native and Node/WASM are unchanged.
 For a local timing sample, add `?mapprofile=on` (or `&mapprofile=on`) and read
 `ivanMapView.stats()` in the console. `frames` includes CPU upload/submit
 times, CPU time at the present boundary and wall-clock time between presents.

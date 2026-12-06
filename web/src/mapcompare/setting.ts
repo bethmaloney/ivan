@@ -11,11 +11,12 @@ export function Selection(): 'on' | 'off' | null {
   const Choice = Query.Setting('webgl');
   if(Choice === 'on' || Choice === 'off')
     return Choice;
+  const Default = Query.Present('replay') ? null : 'on';
   try {
     const Saved = localStorage.getItem(Setting);
-    return Saved === 'on' || Saved === 'off' ? Saved : null;
+    return Saved === 'on' || Saved === 'off' ? Saved : Default;
   } catch {
-    return null;
+    return Default;
   }
 }
 
