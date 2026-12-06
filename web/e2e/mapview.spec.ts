@@ -42,26 +42,66 @@ async function WaitingForMap(page: Page) {
   await expect(page.locator('#map-canvas')).toHaveCount(0);
 }
 
-test('SDL starts by default and the live setting persists across reload', async ({ page }) => {
+test('a fresh visit shows the WebGL map and opting out persists across reload', async ({ page }) => {
   const Downloaded: string[] = [];
   page.on('request', Request => {
     if(Request.url().endsWith('/ivan-map-view.mjs'))
       Downloaded.push(Request.url());
   });
-  await Boot(page, Query);
+  await Boot(page, Query + '&wipesaves');
+  const Toggle = page.getByRole('button', { name: 'WebGL' });
+  await expect(Toggle).toHaveAttribute('aria-pressed', 'true');
+  await WaitingForMap(page);
+  await EnterDungeon(page);
+  await Visible(page);
+  expect(await page.evaluate(() => localStorage.getItem('ivan.webglMap'))).toBeNull();
+  expect(Downloaded).toHaveLength(1);
+
+  await Toggle.click();
+  await expect(page.locator('#webgl-status')).toHaveText('WebGL off · SDL');
+  await expect(page.locator('#map-canvas')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('#veil')).toBeHidden();
+  await expect(Toggle).toHaveAttribute('aria-pressed', 'false');
   await EnterDungeon(page);
   expect(await Stats(page)).toMatchObject({ enabled: false, status: 'off', visible: false, renders: 0, presents: 0 });
-  await expect(page.locator('#webgl-status')).toHaveText('WebGL off · SDL');
-  expect(Downloaded).toHaveLength(0);
   await expect(page.locator('#map-canvas')).toHaveCount(0);
-
-  await page.getByRole('button', { name: 'WebGL' }).click();
+  expect(Downloaded).toHaveLength(1);
+  await Toggle.click();
   await Visible(page);
-  await page.reload();
-  await expect(page.getByRole('button', { name: 'WebGL' })).toHaveAttribute('aria-pressed', 'true');
-  await WaitingForMap(page);
+});
+
+test('query overrides do not replace a saved renderer choice', async ({ page }) => {
   await Boot(page, Query + '&webgl=off');
-  await expect(page.getByRole('button', { name: 'WebGL' })).toHaveAttribute('aria-pressed', 'false');
+  const Toggle = page.getByRole('button', { name: 'WebGL' });
+  await expect(Toggle).toHaveAttribute('aria-pressed', 'false');
+  await page.evaluate(() => localStorage.setItem('ivan.webglMap', 'on'));
+  await page.reload();
+  await expect(Toggle).toHaveAttribute('aria-pressed', 'false');
+  expect(await page.evaluate(() => localStorage.getItem('ivan.webglMap'))).toBe('on');
+
+  await page.evaluate(() => localStorage.setItem('ivan.webglMap', 'off'));
+  await Boot(page, Query + '&webgl=on');
+  await WaitingForMap(page);
+  expect(await page.evaluate(() => localStorage.getItem('ivan.webglMap'))).toBe('off');
+});
+
+test('SDL profiling does not create an opted-out map context', async ({ page }) => {
+  await page.addInitScript(() => {
+    const Get = HTMLCanvasElement.prototype.getContext;
+    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+      value(this: HTMLCanvasElement, Type: string, Options?: unknown) {
+        if(this.id === 'map-canvas' && Type === 'webgl2')
+          document.documentElement.dataset.mapContext = 'yes';
+        return Reflect.apply(Get, this, [Type, Options]);
+      }
+    });
+  });
+  await Boot(page, Query + '&webgl=off&mapprofile=on');
+  await EnterDungeon(page);
+  expect(await Stats(page)).toMatchObject({ status: 'off', visible: false, driver: null });
+  await expect.poll(async () => (await Stats(page)).frames.length).toBeGreaterThan(0);
+  expect(await page.locator('html').getAttribute('data-map-context')).toBeNull();
 });
 
 test('a refused map context leaves the current SDL frame and input working', async ({ page }) => {
@@ -73,9 +113,10 @@ test('a refused map context leaves the current SDL frame and input working', asy
       }
     });
   });
-  await Boot(page, Query + '&webgl=on');
+  await Boot(page, Query);
   await EnterDungeon(page);
   await expect.poll(async () => (await Stats(page)).failure).toContain('WebGL2 unavailable');
+  await expect(page.locator('#webgl-status')).toHaveText(/Using SDL:.*WebGL2 unavailable/);
   await expect(page.locator('#map-canvas')).toHaveCount(0);
   await Press(page, ['ArrowRight']);
   await expect.poll(() => Player(page)).toEqual([8, 13]);
@@ -83,7 +124,7 @@ test('a refused map context leaves the current SDL frame and input working', asy
 
 test('a failed module download explains the SDL fallback rather than waiting for a map', async ({ page }) => {
   await page.route('**/ivan-map-view.mjs', Route => Route.abort());
-  await Boot(page, Query + '&webgl=on');
+  await Boot(page, Query);
   await expect(page.locator('#webgl-status')).toContainText('Using SDL: Could not load the WebGL map module');
   expect(await Stats(page)).toMatchObject({ status: 'failed', visible: false, failure: expect.any(String) });
   await expect(page.locator('#map-canvas')).toHaveCount(0);
@@ -98,7 +139,7 @@ test('the visible path does not read back, and context loss reveals SDL without 
       Reflect.apply(Read, this, Args);
     };
   });
-  await Boot(page, Query + '&webgl=on');
+  await Boot(page, Query);
   await expect(page.getByRole('button', { name: 'WebGL' })).toHaveAttribute('aria-pressed', 'true');
   await WaitingForMap(page);
   await EnterDungeon(page);

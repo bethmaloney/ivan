@@ -59,7 +59,7 @@ on seam 1. The browser build has never been compared against a golden and is not
 
 | Crossed into `web/` | Still C++ |
 |---|---|
-| sound effects (§9.7), music (§9.8), the harness (§9.6), saves (§9.10), keyboard and pointer (§11), passive message log, message history, ordinary text lists, stats and player-name text | visible map graphics (§10), panel graphics, illustrated and specialized lists, prompts and other menus |
+| sound effects (§9.7), music (§9.8), the harness (§9.6), saves (§9.10), keyboard and pointer (§11), visible map presentation (§10), passive message log, message history, ordinary text lists, stats and player-name text | map commands and SDL fallback, panel graphics, illustrated and specialized lists, prompts and other menus |
 
 `audio/` retains the playlist bridge to the page, not the native MIDI engine. `tools/web/` holds
 `shell.html`, the build tooling (`dist.py`, `serve.py`) and the landing page; **there is no
@@ -88,9 +88,10 @@ phase C retires; this is what is left standing to check the page's input against
 
 **The phase C comparison is opt-in and offscreen.** The browser can shadow the whole logical
 map at every render of the four committed corpora, including the world map, and compare integer
-WebGL2 against the C++ software double buffer (§10.8). SDL still draws and presents the visible
-map, and the existing frame and draw goldens stay in force.
-See [what remains before switching the visible map](docs/webgl-map-switch.md).
+WebGL2 against the C++ software double buffer (§10.8). Separately, WebGL is the default
+visible map layer on an interactive browser visit. SDL still draws and presents the complete
+frame for opt-out and fallback. The offscreen comparison and the existing frame and draw
+goldens stay in force. See [renderer selection and oracle boundaries](docs/webgl-map-switch.md).
 
 **Phase D starts with the passive log, not the font renderer.** `msgsystem::Draw` takes the same
 eight bottom-anchored rows that `felist::QuickDraw` paints, including wrapped continuation rows

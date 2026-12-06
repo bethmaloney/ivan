@@ -102,7 +102,7 @@ for(const Mode of ['webgl', 'sdl', 'refused'] as const) {
         });
       });
     }
-    await BootGame(page, `?seed=999&sfx=off&music=off&webgl=${Mode === 'sdl' ? 'off' : 'on'}`);
+    await BootGame(page, '?seed=999&sfx=off&music=off' + (Mode === 'sdl' ? '&webgl=off' : ''));
     test.skip(!await page.evaluate(() => globalThis.ivanPage.modules.includes('analytics')),
               'this dist/ was built without IVAN_POSTHOG_KEY');
     const Reports = () => Events(outside).filter((Each) => Each.event === 'map renderer');

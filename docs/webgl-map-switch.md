@@ -1,9 +1,9 @@
-# Before WebGL draws the visible map
+# The visible WebGL map
 
 The offscreen comparison is a development oracle, not a new presentation path.
-SDL still presents the game. The browser yield belongs to the game’s present
-boundary, not to whoever draws the pixels. Native and Node/WASM stay headless
-references.
+The browser normally layers the WebGL map over a complete SDL frame. The browser
+yield belongs to the game’s present boundary, not to whoever draws the pixels.
+Native and Node/WASM stay headless references.
 
 ## Switch the map, not the UI
 
@@ -15,8 +15,8 @@ references.
    texture. Preserve effect order (points and beam geometry can arrive between
    two map windows). Do not remove software redraws by assuming an unobserved
    target read or write cannot happen.
-2. **Present on a separate WebGL canvas.** Keep SDL as the default and expose an
-   opt-in map path first. Align both canvases in the same logical coordinate
+2. **Present on a separate WebGL canvas.** Bring up the visible path as opt-in
+   before switching the default. Align both canvases in the same logical coordinate
    space under resize, DPR and fullscreen. Convert RGB565 at presentation,
    without the shadow’s per-render readback. Keep text, messages, panel, menus,
    dialog and inspection overlays on the software path; do not infer their
@@ -39,14 +39,22 @@ references.
    on text and menus crossing, including their modal/input and persistence
    contracts.
 
-## The opt-in implementation
+## Default and overrides
 
-`?webgl=on` selects the visible map for this page load. The **WebGL** button
-switches live and remembers the choice for this origin; `?webgl=off` overrides
-it. SDL is the default and still presents every frame. The optional module
-is loaded separately. `?mapcompare=...` loads the same interpreter before
-starting the replay, but continues to select the independent, read-back
-oracle instead of the visible path.
+On an interactive browser visit, `?webgl=on` or `?webgl=off` wins for this page
+load, then an existing saved choice, then the WebGL default. The **WebGL**
+button switches live and is the only action that remembers a choice for this
+origin. SDL still draws and presents every frame. The separate WebGL module
+normally isn't loaded when opted out; `?mapprofile=on` can load it to time SDL
+without creating a map context. Otherwise the map context is first requested
+when an enabled map actually draws, not at the menu.
+
+`?headless` and `?page=off` keep the visible map disabled. Browser `?replay=…`
+retains the previous policy: SDL with no selection, with WebGL available by
+query or saved choice on a non-headless replay (for example, for a paired
+timing run). Active `?mapcompare=...` instead loads the same interpreter before
+starting the replay for the independent, read-back oracle. `?mapcompare=off`
+does not select that oracle.
 
 The shared command interpreter retains its RGB565 map texture only inside the
 current logical map rectangle; a resize recreates it, and area/camera resets
@@ -64,8 +72,8 @@ transparent colour. Effects sent to both renderers don't reset that mask, and
 paint or a stretched software buffer simply reveals SDL. The map canvas has
 the same CSS and backing dimensions as the SDL canvas, doesn't receive pointer
 events, and sits below DOM overlays. Failures drop the WebGL layer without
-changing the explicit yield after present. To retry after context loss, switch
-the setting off and on again.
+changing the explicit yield after present or saving an opt-out. To retry after
+context loss, switch the setting off and on again.
 
 ## Keep the oracles separate
 

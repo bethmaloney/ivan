@@ -130,7 +130,7 @@ test('discarding the previous map loses the carried pixels', async ({ page }, In
   expect(Result.frames[1]).toMatchObject({ compared: 512, undefinedPixels: 512, retained: 0 });
 });
 
-test('no opt-in leaves the map bridge dormant during a dungeon draw', async ({ page }) => {
+test('a fresh browser replay leaves the map bridge dormant during a dungeon draw', async ({ page }) => {
   await page.addInitScript(() => {
     const Original = OffscreenCanvas.prototype.getContext;
     OffscreenCanvas.prototype.getContext = new Proxy(Original, {
@@ -142,7 +142,12 @@ test('no opt-in leaves the map bridge dormant during a dungeon draw', async ({ p
     });
   });
   const Errors: string[] = [];
+  const MapModules: string[] = [];
   page.on('pageerror', Error_ => Errors.push(Error_.message));
+  page.on('request', Request => {
+    if(Request.url().endsWith('/ivan-map-view.mjs'))
+      MapModules.push(Request.url());
+  });
   await Replay(page, 'draw-trace=/map-draws', await RecordingFor('noncombat'));
   await expect.poll(() => page.evaluate(() => {
     try {
@@ -153,6 +158,9 @@ test('no opt-in leaves the map bridge dormant during a dungeon draw', async ({ p
   })).toContain('"render":4,');
   expect(await page.evaluate(() => globalThis.ivanMapCompare.stats()))
     .toMatchObject({ status: 'off', driver: null, failure: null, frames: [] });
+  expect(await page.evaluate(() => globalThis.ivanMapView.stats()))
+    .toMatchObject({ enabled: false, status: 'off', visible: false, renders: 0 });
+  expect(MapModules).toEqual([]);
   expect(Errors).toEqual([]);
 });
 
