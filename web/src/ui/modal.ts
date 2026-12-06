@@ -3,6 +3,7 @@ import * as Query from '../platform/query.ts';
 import { MessageHistory } from './message-history.ts';
 import * as MessageLog from './message-log.ts';
 import { PlainList, type PlainListSnapshot } from './plain-list.ts';
+import { StoryPage, type StorySnapshot } from './story-page.ts';
 
 export interface ModalView {
   focus(): void;
@@ -30,7 +31,7 @@ export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => 
   const Dismiss = () => { if(View) Finish(View.dismiss()); };
   const Place = () => {
     const { x, y, width, height } = Canvas.getBoundingClientRect();
-    Dialog.style.cssText = `--frame-x:${x}px;--frame-y:${y}px;--frame-w:${width}px`;
+    Dialog.style.cssText = `--frame-x:${x}px;--frame-y:${y}px;--frame-w:${width}px;--frame-h:${height}px`;
     if(Layout) {
       const ScaleX = width / Layout.frameWidth;
       const ScaleY = height / Layout.frameHeight;
@@ -77,6 +78,9 @@ export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => 
         const Model = JSON.parse(Snapshot) as PlainListSnapshot;
         Layout = Model.layout;
         View = PlainList(Title, Body, Model, Finish);
+      } else if(Screen === 'story-page') {
+        Title.textContent = 'Story';
+        View = StoryPage(Body, JSON.parse(Snapshot) as StorySnapshot, Finish);
       } else if(Screen === 'high-score-notice') {
         Title.textContent = 'Highscores';
         const Text = document.createElement('p');

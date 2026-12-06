@@ -383,6 +383,43 @@ button:hover {
 .history-hint[hidden] { display: none; }
 .history-help { color: #949494; }
 
+.game-modal[data-screen="story-page"] {
+  inset: var(--frame-y) auto auto var(--frame-x);
+  width: var(--frame-w);
+  height: var(--frame-h);
+  max-height: none;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  font-size: max(15px, calc(16 * var(--u)));
+  line-height: 1.4;
+}
+.game-modal[data-screen="story-page"]::backdrop { background: transparent; }
+.game-modal[data-screen="story-page"] header { display: none; }
+.game-modal[data-screen="story-page"] .game-modal-body { margin: 0; gap: 0; }
+.story-text {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #525252 #000;
+  padding: clamp(.625rem, 3vw, 1.5rem);
+  text-align: center;
+  touch-action: pan-y;
+}
+.story-text > div { width: min(100%, 65ch); margin: auto; }
+.story-text p { margin: 0; }
+.story-text p + p { margin-top: 1em; }
+.game-modal .story-text:focus-visible { outline-offset: -1px; outline-color: #525252; }
+.game-modal .story-continue {
+  align-self: center;
+  padding: .55em 1em;
+  margin-bottom: .2em;
+}
+
 .game-modal[data-screen="plain-list"] {
   --w: min(98vw, max(var(--list-width), min(24rem, 98vw)));
   --top: clamp(1dvh, var(--list-y), 40dvh);
