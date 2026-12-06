@@ -164,8 +164,35 @@ entirely — measured, not assumed: with the hold taken out the page boots, moun
 syncs and survives a reload, and the only test that moves is the one that reads
 `Module.totalDependencies` and finds 1 where there should be 2.
 
-Not a pixel comparison: the main menu fades in and the seed varies, so a golden
-image needs a fixed seed and a settled frame first. That is the obvious next one.
+### Software-frame pixels
+
+`npm run e2e -- framebuffer.spec.ts --reporter=html` compares the actual composited
+game frame from the SDL and page presenters in the same package. It drives the same
+live keys and checks their consumed recordings, pins the game seed and stand-by
+animation, starts without the animated puppy, and waits for the next input poll
+before each screenshot. It refuses only the map's WebGL2 context in the
+page-presented arm so both arms show the same software pixels. A separate test
+loses a real map context, compares the exposed frame against SDL, and repeats
+the comparison after a move.
+
+The report attaches both captures, pixel counts and diff masks, including a
+deliberately different popup or player position to prove the comparison can fail.
+It covers DPR 1 and 2, a viewport resize, the HUD and a software popup, and 2× in-game
+zoom with xBRZ. Exact screenshots use whole-pixel stage scales: at fractional CSS
+scales Chromium can choose different nearest-neighbor samples for a 2D canvas and
+an SDL WebGL canvas even when their bounds and backing pixels agree.
+
+For a timing run on the same package:
+
+```bash
+IVAN_FRAME_PROFILE=1 npm run e2e -- framebuffer-profile.spec.ts --reporter=list,html
+```
+
+The harness replays `autoplay-200.rec` with SDL, the page presenter without a map
+context, and the page presenter with the WebGL map. It checks that the game and
+state traces match, prints CPU timing summaries, and attaches the raw samples.
+Elapsed time includes startup and world generation. The component timings are
+browser-side conversion and submission times, not GPU completion timings.
 
 ## The keyboard — `src/input/`
 

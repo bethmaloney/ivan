@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { Boot, Consumed, Drew, Press, Start, WaitForPoll } from './live.ts';
+import { Boot, Consumed, Drew, Press, RefuseMap, Start, WaitForPoll } from './live.ts';
 import { expect, test } from './page.ts';
 
 const Query = '?seed=999&text=/draw.log&trace=/game.jsonl';
@@ -36,10 +36,11 @@ async function Visible(page: Page) {
 async function WaitingForMap(page: Page) {
   await expect(page.locator('#webgl-status')).toHaveText('WebGL on · waiting for a map');
   await expect.poll(() => Stats(page)).toMatchObject({
-    enabled: true, status: 'idle', reason: 'Waiting for the first map frame; menus use SDL',
+    enabled: true, status: 'idle', reason: expect.stringContaining('Waiting for the first map frame'),
     visible: false, failure: null, driver: null, renders: 0, presents: 0
   });
   await expect(page.locator('#map-canvas')).toHaveCount(0);
+  await expect(page.locator('#software-canvas')).toBeVisible();
 }
 
 test('a fresh visit shows the WebGL map and opting out persists across reload', async ({ page }) => {
@@ -60,12 +61,14 @@ test('a fresh visit shows the WebGL map and opting out persists across reload', 
   await Toggle.click();
   await expect(page.locator('#webgl-status')).toHaveText('WebGL off · SDL');
   await expect(page.locator('#map-canvas')).toHaveCount(0);
+  await expect(page.locator('#software-canvas')).toBeHidden();
   await page.reload();
   await expect(page.locator('#veil')).toBeHidden();
   await expect(Toggle).toHaveAttribute('aria-pressed', 'false');
   await EnterDungeon(page);
   expect(await Stats(page)).toMatchObject({ enabled: false, status: 'off', visible: false, renders: 0, presents: 0 });
   await expect(page.locator('#map-canvas')).toHaveCount(0);
+  await expect(page.locator('#software-canvas')).toBeHidden();
   expect(Downloaded).toHaveLength(1);
   await Toggle.click();
   await Visible(page);
@@ -104,33 +107,28 @@ test('SDL profiling does not create an opted-out map context', async ({ page }) 
   expect(await page.locator('html').getAttribute('data-map-context')).toBeNull();
 });
 
-test('a refused map context leaves the current SDL frame and input working', async ({ page }) => {
-  await page.addInitScript(() => {
-    const Get = HTMLCanvasElement.prototype.getContext;
-    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
-      value(this: HTMLCanvasElement, Type: string, Options?: unknown) {
-        return this.id === 'map-canvas' && Type === 'webgl2' ? null : Reflect.apply(Get, this, [Type, Options]);
-      }
-    });
-  });
+test('a refused map context leaves the page-owned software frame and input working', async ({ page }) => {
+  await RefuseMap(page);
   await Boot(page, Query);
   await EnterDungeon(page);
   await expect.poll(async () => (await Stats(page)).failure).toContain('WebGL2 unavailable');
-  await expect(page.locator('#webgl-status')).toHaveText(/Using SDL:.*WebGL2 unavailable/);
+  await expect(page.locator('#webgl-status')).toHaveText(/Using software frame:.*WebGL2 unavailable/);
   await expect(page.locator('#map-canvas')).toHaveCount(0);
+  await expect(page.locator('#software-canvas')).toBeVisible();
   await Press(page, ['ArrowRight']);
   await expect.poll(() => Player(page)).toEqual([8, 13]);
 });
 
-test('a failed module download explains the SDL fallback rather than waiting for a map', async ({ page }) => {
+test('a failed map module download explains the software fallback rather than waiting for a map', async ({ page }) => {
   await page.route('**/ivan-map-view.mjs', Route => Route.abort());
   await Boot(page, Query);
-  await expect(page.locator('#webgl-status')).toContainText('Using SDL: Could not load the WebGL map module');
+  await expect(page.locator('#webgl-status')).toContainText('Using software frame: Could not load the WebGL map module');
   expect(await Stats(page)).toMatchObject({ status: 'failed', visible: false, failure: expect.any(String) });
   await expect(page.locator('#map-canvas')).toHaveCount(0);
+  await expect(page.locator('#software-canvas')).toBeVisible();
 });
 
-test('the visible path does not read back, and context loss reveals SDL without interrupting input', async ({ page }) => {
+test('the visible path does not read back, and context loss reveals the software frame without interrupting input', async ({ page }) => {
   await page.addInitScript(() => {
     const Read = WebGL2RenderingContext.prototype.readPixels;
     WebGL2RenderingContext.prototype.readPixels = function(this: WebGL2RenderingContext, ...Args: unknown[]) {
@@ -151,8 +149,9 @@ test('the visible path does not read back, and context loss reveals SDL without 
     Node.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext();
   });
   await expect.poll(async () => (await Stats(page)).failure).toContain('context lost');
-  await expect(page.locator('#webgl-status')).toHaveText(/Using SDL:.*context lost/);
+  await expect(page.locator('#webgl-status')).toHaveText(/Using software frame:.*context lost/);
   await expect(page.locator('#map-canvas')).toHaveCount(0);
+  await expect(page.locator('#software-canvas')).toBeVisible();
   await Press(page, ['ArrowLeft']);
   await expect.poll(() => Player(page)).toEqual([7, 13]);
   await expect(page.locator('#fault')).toBeHidden();
@@ -166,7 +165,7 @@ test('an invalid map command drops only WebGL', async ({ page }) => {
   await Boot(page, Query + '&webgl=on');
   await EnterDungeon(page);
   await Visible(page);
-  await expect(page.locator('#map-canvas + #message-log')).toBeVisible();
+  await expect(page.locator('#message-log')).toBeVisible();
   await page.evaluate(() => {
     const Stream = globalThis.ivanMapCompare;
     const Draw = Stream.draw;
@@ -174,11 +173,13 @@ test('an invalid map command drops only WebGL', async ({ page }) => {
   });
   await expect.poll(async () => (await Stats(page)).failure).toContain('invalid-test-command');
   await expect(page.locator('#map-canvas')).toHaveCount(0);
+  await expect(page.locator('#software-canvas')).toBeVisible();
   await Press(page, ['ArrowRight']);
   await expect.poll(() => Player(page)).toEqual([8, 13]);
 });
 
 test('a centred software popup stays above the map while WebGL is switched off', async ({ page }, Info) => {
+  await page.setViewportSize({ width: 1350, height: 710 });
   await Boot(page, Query + '&webgl=on');
   await EnterDungeon(page);
   await Visible(page);
