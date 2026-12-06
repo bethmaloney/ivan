@@ -23,6 +23,10 @@ namespace
     var Result = Modal.takeResult();
     if(!Result) return 0;
     if(Result === 'dismissed') return 1;
+    if(Result.kind === 'focused') {
+      HEAP32[Focus >> 2] = Result.focus;
+      return -1;
+    }
     HEAP32[Entry >> 2] = Result.entry ?? -1;
     HEAP32[Focus >> 2] = Result.focus;
     stringToUTF8(Result.filter, Filter, FilterSize);
@@ -45,7 +49,7 @@ bool browsermodal::Open(const char* Screen, const char* Snapshot)
   return true;
 }
 
-felistresult browsermodal::Wait()
+felistresult browsermodal::Wait(void (*OnFocus)(int))
 {
   // Do not present or pump the game window while a DOM screen owns input.
   felistresult Value;
@@ -54,8 +58,10 @@ felistresult browsermodal::Wait()
   {
     emscripten_sleep(0);
     Action = TakeBrowserModalResult(&Value.Entry, &Value.Focus, Value.Filter, sizeof Value.Filter);
+    if(Action == -1 && OnFocus)
+      OnFocus(Value.Focus);
   }
-  while(!Action);
+  while(Action <= 0);
 
   Value.Action = static_cast<felistoutcome>(Action);
   return Value;

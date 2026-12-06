@@ -124,7 +124,8 @@ const UI = {
   ...Options,
   entryPoints: [join(Here, 'src', 'ui', 'modal.ts')],
   outfile: join(OutDir, 'ivan-ui.js'),
-  globalName: 'ivanUI'
+  globalName: 'ivanUI',
+  loader: { '.css': 'text' }
 };
 
 mkdirSync(OutDir, { recursive: true });
