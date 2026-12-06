@@ -567,6 +567,7 @@ uint globalwindowhandler::PollEvents(SDL_Event* pEvent)
   }
 
 #ifdef IVAN_WASM_BROWSER
+  graphics::RefreshPresentation();
   for(int Code = IvanInputNext(); Code; Code = IvanInputNext())
   {
     ProcessPageKey(Code);

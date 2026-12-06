@@ -292,7 +292,7 @@ button:hover {
 .message-row > span { display: block; width: max-content; transform-origin: left; }
 .message-clock { font-family: 'IBM Plex Mono', monospace; }
 
-.map-view {
+.map-view, .software-frame {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -581,6 +581,7 @@ button:hover {
 <main class="stage">
   <div class="frame" id="frame">
     <canvas class="screen" id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+    <canvas class="software-frame" id="software-canvas" aria-hidden="true" hidden></canvas>
     <div class="message-log" id="message-log" role="log" aria-label="Game messages" aria-live="off" hidden></div>
     <div class="player-stats" id="player-stats" role="region" aria-label="Player stats" hidden></div>
     <div class="player-name" id="player-name" hidden><span></span></div>

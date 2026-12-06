@@ -1,9 +1,10 @@
 # Browser SDL dependency audit
 
 The WebGL map is not an SDL-free build. [The map switch](webgl-map-switch.md)
-changes what players see, while the browser executable still presents the
-software frame and uses SDL elsewhere. This audit counts the dependencies of
-the packaged browser target, not the native or Node/WASM references.
+changes what players see. The later Canvas 2D presenter bypasses the SDL swap
+in the WebGL-selected mode, but SDL still presents on opt-out and the build and
+lifecycle dependencies counted here remain. This audit counts the dependencies
+of the packaged browser target, not the native or Node/WASM references.
 
 ## Reproduce
 

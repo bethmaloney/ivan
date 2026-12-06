@@ -31,15 +31,16 @@ function Timings() {
 }
 
 export type MapTelemetry = ReturnType<typeof Collect>;
+type Renderer = 'sdl' | 'canvas2d' | 'webgl';
 
 export function Collect(Now: () => number, ReadSDLDriver: () => string | null = () => null) {
-  const SDL = Timings();
-  const WebGL = Timings();
+  const Sets = { sdl: Timings(), canvas2d: Timings(), webgl: Timings() };
   let Renders = 0;
   let Presents = 0;
   let WebGLPresents = 0;
   let UsingWebGL = false;
-  let LastWasWebGL = false;
+  let LastRenderer: Renderer = 'sdl';
+  let LastSoftware: Renderer = 'sdl';
   let Last: number | null = null;
   let Reason: Fallback | null = null;
   let Driver: string | null = null;
@@ -54,24 +55,26 @@ export function Collect(Now: () => number, ReadSDLDriver: () => string | null = 
     },
     driver(Name: string): void { Driver = Name; },
 
-    present(Draws: number, GL: boolean, Upload: number, Submit: number): void {
+    present(Draws: number, GL: boolean, Upload: number, Submit: number, Page = -1): void {
       if(Sent)
         return;
       if(Draws <= Renders) {
         Last = null;
         return;
       }
-      const Set = GL ? WebGL : SDL;
+      LastSoftware = Page >= 0 ? 'canvas2d' : 'sdl';
+      const Renderer = GL ? 'webgl' : LastSoftware;
+      const Set = Sets[Renderer];
       // Navigation can discard SDL's context before visibilitychange or pagehide.
-      if(!Presents && Driver === null)
+      if(!Presents && Driver === null && Renderer === 'sdl')
         Driver = ReadSDLDriver();
       const Time = Now();
       Set.upload.add(Upload);
-      Set.submit.add(Submit);
-      if(Last !== null && LastWasWebGL === GL)
+      Set.submit.add(Submit + Math.max(Page, 0));
+      if(Last !== null && LastRenderer === Renderer)
         Set.interval.add(Time - Last);
       Last = Time;
-      LastWasWebGL = GL;
+      LastRenderer = Renderer;
       Renders = Draws;
       Presents++;
       if(GL) {
@@ -84,12 +87,13 @@ export function Collect(Now: () => number, ReadSDLDriver: () => string | null = 
       if(Sent || !Renders)
         return null;
       Sent = true;
-      const Set = UsingWebGL ? WebGL : SDL;
+      const Renderer = UsingWebGL ? 'webgl' : LastSoftware;
+      const Set = Sets[Renderer];
       const Upload = Set.upload.stats();
       const Submit = Set.submit.stats();
       const Interval = Set.interval.stats();
       return {
-        renderer: UsingWebGL ? 'webgl' : 'sdl',
+        renderer: Renderer,
         gpu: Driver,
         fallback: Reason !== null,
         fallback_reason: Reason,

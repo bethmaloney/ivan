@@ -45,6 +45,9 @@ class graphics
   static void Stretch(bool, bitmap*, blitdata&, bool);
   static void DrawRectangleOutlineAround(bitmap* bmpAt, v2 v2TopLeft, v2 v2Border, col16 color, bool wide);
   static void BlitDBToScreen();
+#ifdef IVAN_WASM_BROWSER
+  static void RefreshPresentation();
+#endif
 
   static void DrawAboveAll(bitmap* bmpBuffer);
   static void AddDrawAboveAll(drawabove da, int iPriority, const char* desc);
@@ -81,6 +84,11 @@ class graphics
   static SDL_Window* GetWindow(){return Window;};
 
  private:
+  static void PresentSDL(const packcol16*
+#ifdef IVAN_WASM_BROWSER
+                         , double* Upload = nullptr, double* Submit = nullptr
+#endif
+                         );
   static SDL_Window* Window;
   static SDL_Renderer* Renderer;
   static SDL_Texture* Texture;

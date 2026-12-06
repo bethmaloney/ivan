@@ -61,6 +61,11 @@ export const Bridges: Record<string, Bridge> = {
     source: 'FeLib/Source/mapcompare.cpp',
     methods: ['tracking', 'visible', 'profile', 'present']
   },
+
+  ivanFrame: {
+    source: 'FeLib/Source/graphics.cpp',
+    methods: ['present', 'needsPresent', 'sdlPresented']
+  },
   ivanModal: {
     source: 'FeLib/Source/browsermodal.cpp',
     methods: ['open', 'takeResult']

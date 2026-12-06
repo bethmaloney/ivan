@@ -18,6 +18,7 @@ import * as PlayerHUD from './ui/player-hud.ts';
 import * as Input from './input/input.ts';
 import * as MapCompare from './mapcompare/compare.ts';
 import * as MapView from './mapcompare/start.ts';
+import * as Frame from './platform/frame.ts';
 import { Available as MapAvailable } from './mapcompare/setting.ts';
 import * as Analytics from './analytics/analytics.ts';
 import { Make as MakeAnalyticsClient } from './analytics/client.ts';
@@ -115,7 +116,8 @@ if(IVAN_POSTHOG_KEY) {
 }
 
 const Probe = globalThis.ivanMapCompare = MapCompare.Install();
-globalThis.ivanMapView = MapView.Start(View => {
+globalThis.ivanFrame = Frame.Install();
+globalThis.ivanMapView = MapView.Start(globalThis.ivanFrame.enable, View => {
   globalThis.ivanMapView = View;
   globalThis.ivanMapCompare = { ...View.stream, stats: Probe.stats };
 }, Runtime => {

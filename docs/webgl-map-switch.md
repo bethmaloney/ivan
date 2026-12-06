@@ -1,7 +1,7 @@
 # The visible WebGL map
 
 The offscreen comparison is a development oracle, not a new presentation path.
-The browser normally layers the WebGL map over a complete SDL frame. The browser
+The browser normally layers the WebGL map over a complete software frame. The browser
 yield belongs to the game’s present boundary, not to whoever draws the pixels.
 Native and Node/WASM stay headless references.
 
@@ -20,12 +20,12 @@ Native and Node/WASM stay headless references.
    space under resize, DPR and fullscreen. Convert RGB565 at presentation,
    without the shadow’s per-render readback. Keep text, messages, panel, menus,
    dialog and inspection overlays on the software path; do not infer their
-   transparency by colour-keying the finished SDL frame. Define an explicit
+   transparency by colour-keying the finished software frame. Define an explicit
    layer/mask so a modal can cover the map and a map-only update cannot erase
    it. xBRZ and moving the camera to the page are separate changes.
 3. **Keep the fallback current.** Initially keep draining the same map list into
    software, so framebuffer/context creation failure, context loss, an invalid
-   command, or a user opt-out can reveal the SDL canvas without a stale region or
+   command, or a user opt-out can reveal the software canvas without a stale region or
    a missed input yield. Test startup, loss mid-game, resize, reload and switching
    away during a modal. Before letting one path skip work, prove how it can
    reconstruct a complete map after a fallback or context restore.
@@ -44,8 +44,9 @@ Native and Node/WASM stay headless references.
 On an interactive browser visit, `?webgl=on` or `?webgl=off` wins for this page
 load, then an existing saved choice, then the WebGL default. The **WebGL**
 button switches live and is the only action that remembers a choice for this
-origin. SDL still draws and presents every frame. The separate WebGL module
-normally isn't loaded when opted out; `?mapprofile=on` can load it to time SDL
+origin. This also picks the software-frame presenter: on uses Canvas 2D from
+the first frame, off uses SDL. The separate WebGL module normally isn't loaded
+when opted out; `?mapprofile=on` can load it to time SDL
 without creating a map context. Otherwise the map context is first requested
 when an enabled map actually draws, not at the menu.
 
@@ -60,20 +61,57 @@ The shared command interpreter retains its RGB565 map texture only inside the
 current logical map rectangle; a resize recreates it, and area/camera resets
 mirror the backdrop and clear. Unwritten texels are transparent until C++'s
 normal dirty redraw gives them content. Neither enabling mid-game nor retrying
-after a loss seeds the texture from an old SDL frame. The presentation shader
+after a loss seeds the texture from an old software frame. The presentation shader
 expands RGB565 to RGB only when writing to the visible canvas.
 
 Every software composition starts with an empty coverage mask over that
 rectangle. Software drawing marks its destination footprint (including
 font cells, cursor tiles, translucent overlays and dialog backgrounds).
-Covered fragments reveal the complete SDL frame underneath, not a guessed
+Covered fragments reveal the complete software frame underneath, not a guessed
 transparent colour. Effects sent to both renderers don't reset that mask, and
 `PrepareBuffer()` can still paint late overlays into it. A full-screen software
-paint or a stretched software buffer simply reveals SDL. The map canvas has
+paint or a stretched software buffer simply reveals the software frame. The map canvas has
 the same CSS and backing dimensions as the SDL canvas, doesn't receive pointer
 events, and sits below DOM overlays. Failures drop the WebGL layer without
 changing the explicit yield after present or saving an opt-out. To retry after
 context loss, switch the setting off and on again.
+
+## Presenting the finished software frame
+
+After `PrepareBuffer()` completes xBRZ/stretch and draw-above-all, the browser
+hands the finished, contiguous RGB565 pixels to the page synchronously. A
+reused `ImageData` and RGB565 lookup table expand into opaque RGBA using the
+SDL port's byte expansion, including its separate rounding of the green bits.
+Canvas 2D submits the image directly at 1:1. If SDL's backing size differs
+(high DPI or display scale), a staging canvas feeds `drawImage` with the
+configured nearest/linear filtering; all layers still share the existing CSS
+rectangle. This trades a full-frame CPU conversion and paint for a simple path
+with no WebGL context or framebuffer readback. Canvas 2D linear filtering need
+not round identically to SDL's GL sampler.
+
+An accepted page frame skips SDL texture lock/update, clear, copy and swap.
+Map-module failure or loss only removes the separate map canvas; the entire
+current software frame is already underneath. If Canvas 2D itself cannot paint,
+the program still tries the SDL presenter. Loss or restoration of the 2D context
+also queues a resubmit so that recovery does not wait for game input. The SDL
+base remains the layout and input canvas even when covered by the two pointer-transparent layers. It
+still owns browser window setup, display sizing/fullscreen, the SDL renderer
+and streaming texture; SDL event/timing and xBRZ surfaces are also still
+linked. Nothing changes in the native or Node/WASM presentation.
+
+The live switch keeps one RGB565 snapshot (960,000 bytes at 800×600) of the
+last submitted frame. An input poll can present it on the new path even
+while the game is waiting on a static screen. The old surface stays visible
+until the new base is painted or swapped, without re-running C++ composition
+or recording a new game frame. The explicit browser yield still runs once
+after each regular game present, whichever branch painted it.
+
+For verification, `ivanFrame.stats()` counts successful page and SDL presents
+at the two mutually exclusive call sites. `?mapprofile=on` also records page
+conversion/paint CPU samples and separates `pageBase` from `sdlUpload`,
+`sdlSubmit` and the map timings. These are CPU-side stage times, not GPU
+completion or compositor latency. See the packaged framebuffer tests for
+the independent browser-pixel oracle.
 
 ## Keep the oracles separate
 

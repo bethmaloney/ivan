@@ -164,8 +164,37 @@ entirely — measured, not assumed: with the hold taken out the page boots, moun
 syncs and survives a reload, and the only test that moves is the one that reads
 `Module.totalDependencies` and finds 1 where there should be 2.
 
-Not a pixel comparison: the main menu fades in and the seed varies, so a golden
-image needs a fixed seed and a settled frame first. That is the obvious next one.
+### Software-frame pixels
+
+`npm run e2e -- framebuffer.spec.ts --reporter=html` compares the actual composited
+game frame from the SDL and page presenters in the same package. It drives the same
+live keys and checks their consumed recordings, pins the game seed and stand-by
+animation, starts without the animated puppy, and waits for the next input poll
+before each screenshot. It refuses only the map's WebGL2 context in the
+page-presented arm so both arms show the same software pixels. A separate test
+loses a real map context, compares the exposed frame against SDL, and repeats
+the comparison after a move.
+
+The report attaches both captures, pixel counts and diff masks, including a
+deliberately different popup or player position to prove the comparison can fail.
+The entrance lantern can animate between live captures; the diff counts its
+narrow tile area separately (yellow) and requires exact equality elsewhere.
+It covers DPR 1 and 2, a viewport resize, the HUD and a software popup, and 2× in-game
+zoom with xBRZ. Exact screenshots use whole-pixel stage scales: at fractional CSS
+scales Chromium can choose different nearest-neighbor samples for a 2D canvas and
+an SDL WebGL canvas even when their bounds and backing pixels agree.
+
+For a timing run on the same package:
+
+```bash
+IVAN_FRAME_PROFILE=1 npm run e2e -- framebuffer-profile.spec.ts --reporter=list,html
+```
+
+The harness replays `autoplay-200.rec` with SDL, the page presenter without a map
+context, and the page presenter with the WebGL map. It checks that the game and
+state traces match, prints CPU timing summaries, and attaches the raw samples.
+Elapsed time includes startup and world generation. The component timings are
+browser-side conversion and submission times, not GPU completion timings.
 
 ## The keyboard — `src/input/`
 
@@ -588,10 +617,10 @@ timezone, and ids for the session and the page load. PostHog's servers see the
 IP address and derive a country and city from it; "Discard client IP data" in
 the PostHog project's settings is where that is turned off, not here.
 
-The map event reports the active map renderer (`webgl` or `sdl`, ignoring brief
-SDL-only overlays) and the most recent WebGL failure (`creation_failure`, `context_loss`,
+The map event reports the active renderer (`webgl`, `canvas2d` or `sdl`, ignoring brief
+software-only overlays) and the most recent WebGL failure (`creation_failure`, `context_loss`,
 `load_failure`, `render_failure`), or `opt_out` for an explicit SDL choice.
-An SDL frame alone, without an opt-out or failure, is not a fallback. `gpu` is the
+A software frame alone, without an opt-out or failure, is not a fallback. `gpu` is the
 WebGL driver string `ivanMapView.stats()` shows, or the same query on the
 existing SDL WebGL context at the first map present (`null` if unavailable).
 It can distinguish GPU and
@@ -599,9 +628,9 @@ driver models; there is no new ID, storage, context creation, or pixel readback.
 
 `renders` counts map draws and `presents` counts frames with a new map draw.
 `webgl_presents` is the subset that showed the WebGL map. Timing percentiles use
-up to the last 1,024 samples of the reported renderer, without mixing SDL
-and WebGL samples. Upload and submit are CPU timings: WebGL mode also submits
-the SDL frame, so its timings include both paths. The interval is wall time
+up to the last 1,024 samples of the reported renderer. Upload and submit are CPU
+timings. Submit includes the Canvas 2D conversion and paint when that base is
+active, plus map submission for WebGL. The interval is wall time
 between consecutive map presents in that mode, including browser scheduling;
 its percentiles are `null` if there was no such pair. No raw timings, pixels or
 WebGL error text leave the page. Headless and comparison-oracle runs do not
@@ -751,21 +780,23 @@ stop saving.
 ## WebGL map
 
 WebGL is the default for the map in interactive browser play. Use **WebGL**
-above the game to switch live between WebGL and SDL. The button remembers the
-choice in this browser; `?webgl=on` or `?webgl=off` overrides it for one page
-load without saving. Start or continue a game to see the map; the main menu is
-still entirely SDL. The status above the game says when WebGL is waiting for
-a map, active, or using SDL. If WebGL fails, play continues on SDL without
-changing the saved choice. Toggle off and on to retry. Stretched SDL frames
-(including xBRZ) stay entirely on SDL.
+above the game to switch live between the page presenter and SDL. The button
+remembers the choice in this browser; `?webgl=on` or `?webgl=off` overrides it
+for one page load without saving. With WebGL selected, Canvas 2D presents
+the software framebuffer from the first menu. An eligible map is layered on
+top; if the map fails, play continues on Canvas 2D without changing the
+saved choice. Toggle off and on to retry. Stretched frames (including xBRZ)
+use the complete software frame, presented by whichever path is selected.
 
 The offscreen `?mapcompare=...` oracle and visible WebGL are mutually exclusive.
 `?headless` and `?page=off` disable the visible map, and browser `?replay=…`
 keeps its previous opt-in policy. Native and Node/WASM are unchanged.
 For a local timing sample, add `?mapprofile=on` (or `&mapprofile=on`) and read
-`ivanMapView.stats()` in the console. `frames` includes CPU upload/submit
-times, CPU time at the present boundary and wall-clock time between presents.
-These are not GPU timer queries.
+`ivanMapView.stats()` in the console. `frames` separates SDL upload/submit,
+`pageBase` (Canvas 2D), and map upload/submit, and includes CPU time at the
+present boundary and wall-clock time between presents. `ivanFrame.stats()`
+reports the actual presenter and counts on both paths; with profiling it also
+samples Canvas 2D conversion and paint separately. These are not GPU timer queries.
 
 ## What is here
 

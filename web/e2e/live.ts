@@ -37,3 +37,14 @@ export async function Drew(page: Page, Text: string): Promise<boolean> {
   return page.evaluate(Needle =>
     new TextDecoder().decode(globalThis.Module.FS?.readFile('/draw.log')).includes(Needle), Text);
 }
+
+export async function RefuseMap(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const Get = HTMLCanvasElement.prototype.getContext;
+    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+      value(this: HTMLCanvasElement, Type: string, Options?: unknown) {
+        return this.id === 'map-canvas' && Type === 'webgl2' ? null : Reflect.apply(Get, this, [Type, Options]);
+      }
+    });
+  });
+}

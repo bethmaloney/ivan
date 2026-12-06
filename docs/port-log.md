@@ -4226,3 +4226,55 @@ swap and WebGL composition at the first optimised reset: the sampled SDL
 canvas and software frame, draw and gameplay traces match the SDL-only run.
 Normal map raster, the complete SDL upload and overlay composition remain;
 see [the remaining SDL dependencies](webgl-map-switch.md#proving-a-browser-package-is-sdl-free).
+
+### 10.14 Present the finished framebuffer on the page
+
+The visible map alone was not enough to bypass SDL: before this change every
+frame still uploaded and swapped a complete RGB565 texture. The existing
+WebGL choice now selects a Canvas 2D base, even before a map exists or after
+the map fails. WebGL off selects the old SDL route. Both consume the same
+finished buffer; both keep the same explicit browser yield, and neither
+changes the map, coverage mask, game steps, or the native/Node oracles.
+
+A live toggle can happen in a menu that is not drawing. The game retains the
+last finished RGB565 frame and checks for a pending change while polling input.
+It only exchanges the visible base after submitting to the new presenter,
+without an extra draw, frame hash, or input owner. This stage keeps the SDL
+window, render/texture setup, sizing, events and timers, and software scaling
+surfaces. See [the framebuffer seam](webgl-map-switch.md#presenting-the-finished-software-frame).
+
+The first Canvas 2D implementation differed from SDL by one green-channel step:
+SDL's fast blitter expands the low and high bytes separately, rounding each
+down. The corrected conversion matched all 65,536 lookup entries in the
+pinned SDL2 port. Chromium captures during the actual present matched at
+800×600 (DPR 1) and 1600×1200 (DPR 2) backing size. Fractional output scaling
+is not universally byte-identical. At DPR 1.5, 22 of 1,080,000 pixels in the
+captured menu backing differed at nearest-sample boundaries. In the same
+934×700 CSS rectangle at DPR 1, 12,085 of 657,072 composed frame pixels
+differed despite matching underlying pixels and identical rectangles. Layer
+promotion did not change that sampling. Both routes keep hard-edged pixel
+scaling and the same pointer rectangle.
+
+Capture inside each presenter, not after a replay exits: Chromium has already
+discarded SDL's WebGL drawing buffer by that point. With the map context
+refused in the page arm, three canvas captures apiece were pixel-identical to
+the SDL route on `pointer/map-and-menu`, `effects/beams`, and DPR 2
+`combat-animation` with dungeon scale 2 and xBRZ. All four game, state,
+draw, and software frame traces matched on each pair.
+
+Three paired runs of `autoplay-200` with visual seed 6818, Chromium/ANGLE
+SwiftShader and DPR 1 each submitted 480 frames and matched the state trace.
+The WebGL arms both showed 269 map overlays; on the new presenter SDL's swap
+count was zero. Approximate ranges of per-run CPU medians and p95s in ms:
+
+| Base and map | Base median / p95 | Whole present median / p95 |
+|---|---:|---:|
+| SDL + WebGL on `aa4a671` | 0.5 upload / 0.7–0.8; 0 submit / 0.2 | 1.9 / 10.2–14.0 |
+| Canvas 2D + WebGL | 0.4 / 0.6–0.7 | 2.2 / 6.9–7.2 |
+| Canvas 2D, map context refused | 0.4 / 0.6–0.7 | 0.8–1.1 / 2.1–2.2 |
+| SDL, map off | 0.4–0.5 upload / 0.7; 0 submit / 0.1 | 1.0–1.1 / 2.2–2.4 |
+
+At 800×600, the page's route measured roughly 0.3 ms median conversion and
+0.1 ms median paint. The pre- and post-change active-map median intervals were
+10.1–10.6 ms and 10.3 ms respectively. These are local observations, not GPU
+completion, hardware-browser, or general speedup claims.
