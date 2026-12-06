@@ -11,6 +11,9 @@
  */
 
 #include <cstdio>
+#ifdef IVAN_WASM_BROWSER
+#include <memory>
+#endif
 
 #include "drawlist.h"
 #include "harness.h"
@@ -42,6 +45,118 @@ namespace drawlist
 
 namespace
 {
+#ifdef IVAN_WASM_BROWSER
+  const bitmap* LookMap;
+  const bitmap* LookComposite;
+  v2 LookOrigin, LookSize;
+  std::unique_ptr<bitmap> LookPixels, LookScratch;
+  bool LookDefined, LookScratchDefined, LookPriorityDefined;
+
+  bool Contains(v2 Outer, v2 Size, v2 Inner, v2 Extent)
+  {
+    const v2 End = Inner + Extent, Limit = Outer + Size;
+    return Inner.X >= Outer.X && Inner.Y >= Outer.Y && End.X <= Limit.X && End.Y <= Limit.Y;
+  }
+
+  bool Overlap(v2 A, v2 AS, v2 B, v2 BS)
+  {
+    return A.X < B.X + BS.X && B.X < A.X + AS.X && A.Y < B.Y + BS.Y && B.Y < A.Y + AS.Y;
+  }
+
+  void ReplayLook(const drawlist::command& Original)
+  {
+    using namespace drawlist;
+    command C = Original;
+    auto& D = C.Data;
+    if(D.Bitmap == LookComposite)
+    {
+      if(C.Source == LookMap)
+      {
+        LookScratchDefined = LookDefined && C.Op == OP_NORMAL_BLIT && D.Flags == 0
+          && D.Dest.Is0() && D.Border == LookScratch->GetSize()
+          && Contains(LookOrigin, LookSize, D.Src, D.Border);
+        if(!LookScratchDefined)
+          return;
+        LookPriorityDefined = !D.Bitmap->GetPriorityMap();
+        C.Source = LookPixels.get();
+        D.Src -= LookOrigin;
+      }
+      else if(!LookScratchDefined || C.Source == LookComposite)
+      {
+        LookScratchDefined = false;
+        return;
+      }
+      if(C.Op == OP_FILL_PRIORITY)
+        LookPriorityDefined = true;
+      if((C.Op == OP_MASKED_PRIORITY_BLIT || C.Op == OP_ALPHA_PRIORITY_BLIT) && !LookPriorityDefined)
+      {
+        LookScratchDefined = false;
+        return;
+      }
+      D.Bitmap = LookScratch.get();
+      Replay(C);
+      return;
+    }
+    if(D.Bitmap != LookMap)
+      return;
+
+    v2 From = D.Dest, Size = D.Border;
+    switch(C.Op)
+    {
+      case OP_FAST_BLIT: case OP_CLEAR_TO_COLOR:
+        From = v2(0, 0);
+        Size = LookMap->GetSize();
+        break;
+      case OP_FAST_BLIT_POS: Size = C.Source->GetSize(); break;
+      case OP_RECTANGLE:
+        From -= v2(1, 1);
+        Size = D.Border - From + v2(2, 2);
+        break;
+      case OP_ALPHA_PUT_PIXEL: Size = v2(1, 1); break;
+      case OP_FILL_PRIORITY: return;
+      case OP_NORMAL_BLIT: case OP_NORMAL_MASKED_BLIT:
+        if(D.Flags & ROTATE)
+          Size = v2(Size.Y, Size.X);
+        break;
+    }
+    if(!Overlap(From, Size, LookOrigin, LookSize))
+      return;
+    if(C.Op == OP_CLEAR_TO_COLOR || (C.Op == OP_FILL && Contains(From, Size, LookOrigin, LookSize)))
+    {
+      LookPixels->ClearToColor(D.MaskColor);
+      LookDefined = true;
+      return;
+    }
+
+    const bool Blit = C.Op <= OP_ALPHA_PRIORITY_BLIT;
+    const bool Opaque = (C.Op == OP_LUMINANCE_BLIT || C.Op == OP_NORMAL_BLIT)
+      && D.Dest == LookOrigin && D.Border == LookSize;
+    if(!Contains(LookOrigin, LookSize, From, Size) || C.Source == LookMap
+       || C.Op == OP_RECTANGLE || C.Op == OP_FAST_BLIT
+       || ((C.Op == OP_NORMAL_BLIT || C.Op == OP_NORMAL_MASKED_BLIT) && D.Flags)
+       || (Blit && !Contains(v2(0, 0), C.Source->GetSize(), D.Src, D.Border)))
+    {
+      LookDefined = false;
+      return;
+    }
+    if(C.Source == LookComposite)
+    {
+      if(!LookScratchDefined || C.Op != OP_FAST_BLIT_POS)
+      {
+        LookDefined = false;
+        return;
+      }
+      C.Source = LookScratch.get();
+    }
+    if(!LookDefined && !Opaque)
+      return;
+    LookDefined = true;
+    D.Dest -= LookOrigin;
+    D.Bitmap = LookPixels.get();
+    Replay(C);
+  }
+#endif
+
   /* The buffer a taken list grows into, kept between takes. A sublist is a
      local of lsquare::UpdateMemorized, so holding it in the object would start
      every square from capacity 0: 47,019 reallocations over autoplay-2000's
@@ -236,6 +351,36 @@ namespace
   }
 }
 
+#ifdef IVAN_WASM_BROWSER
+void drawlist::WatchLookTile(const bitmap* Map, const bitmap* Scratch, v2 Origin, v2 Size)
+{
+  LookMap = Map;
+  LookDefined = LookScratchDefined = false;
+  if(!Map)
+    return;
+  LookComposite = Scratch;
+  LookOrigin = Origin;
+  LookSize = Size;
+  if(!LookPixels || LookPixels->GetSize() != Size)
+  {
+    LookPixels.reset(new bitmap(Size));
+    LookPixels->ActivateFastFlag();
+  }
+  if(!LookScratch || LookScratch->GetSize() != Scratch->GetSize())
+  {
+    LookScratch.reset(new bitmap(Scratch->GetSize()));
+    LookScratch->ActivateFastFlag();
+    if(Scratch->GetPriorityMap())
+      LookScratch->InitPriorityMap(0);
+  }
+}
+
+bitmap* drawlist::LookTile()
+{
+  return LookMap && LookDefined ? LookPixels.get() : nullptr;
+}
+#endif
+
 void drawlist::Open(bitmap* Bitmap)
 {
   /* Belt and braces: Close() always empties the list, and ~capture reaches it
@@ -302,6 +447,13 @@ void drawlist::Flush()
 
   bitmap* Suspended = Target;
   Target = 0;
+
+#ifdef IVAN_WASM_BROWSER
+  if(LookMap && mapcompare::Active)
+    // Replay at the same alias boundary, before any source can change. Never use Map as a source.
+    for(const auto& C : Commands)
+      ReplayLook(C);
+#endif
 
   for(size_t c = 0; c < Commands.size(); ++c)
   {

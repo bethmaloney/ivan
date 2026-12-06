@@ -69,6 +69,11 @@
 
 namespace drawlist
 {
+#ifdef IVAN_WASM_BROWSER
+  void WatchLookTile(const bitmap* Map, const bitmap* Scratch, v2 Origin, v2 Size);
+  bitmap* LookTile();
+#endif
+
   enum op
   {
     /* One per intercepted bitmap method. The order is the switch order in

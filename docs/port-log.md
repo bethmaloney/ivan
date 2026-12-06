@@ -4299,3 +4299,31 @@ the same square. Menu, dungeon, resized and help-popup images matched
 outside the animated entrance lantern. See the
 [before/after audit](browser-sdl-audit.md#after-migrating-display-and-event-setup)
 for the distinction between objects, remaining references and runtime calls.
+
+### 10.16 Look zoom samples the WebGL map
+
+At the look zoom call the software cursor has not been drawn. Later cursors
+are not part of the map texture, but software-only writes before that call
+can change a fogged tile. The browser accepts only a fully initialized
+tile that the map commands reproduced and the coverage mask still leaves
+untouched. Its present shader samples the integer GPU map at that location;
+an independent one-tile software replay feeds the old zoom call so the base
+frame already has a correct zoom even if WebGL disappears while idle.
+
+The first xBRZ shader did not match. `CopyToSurface` writes RGBA8888 words
+into a surface the wrapper reads as ARGB8888. The final shader preserves
+that interpretation and the original sixfold brush weights. On 48
+generated 16×16 crops, including transparent-key pixels and map
+boundaries, a comparison with the vendored C++ scaler found 440,123
+GPU-painted pixels exact and 2,245 intentionally left to the exact
+software base. One directed case hit the actual precision difference:
+`2.2 × (80/255)` rounded to the threshold `176/255` on the shader
+and just above it in C++. The edge test holds that output transparent
+and checks an adjacent non-ambiguous pixel.
+
+In the packaged game the software-map poison test turns the sampled tile
+green before the zoom call. The WebGL zoom and its software base stay
+unchanged; the same test with the legacy branch forced turns the zoom
+green. Context loss while look is open exposes the already-complete base
+without a keypress. See [the look boundary](webgl-map-switch.md#look-mode-zoom)
+for the remaining software routes.

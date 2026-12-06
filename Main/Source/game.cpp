@@ -3166,6 +3166,9 @@ void game::UpdateAltSilhouette(bool AnimationDraw){
 
 void game::DrawEverythingNoBlit(truth AnimationDraw)
 {
+#ifdef IVAN_WASM_BROWSER
+  mapcompare::ClearLookZoom();
+#endif
   bool bXBRZandFelist = ivanconfig::IsXBRZScale() && felist::isAnyFelistCurrentlyDrawn();
 
   if(LOSUpdateRequested && Player->IsEnabled())
@@ -3201,6 +3204,8 @@ void game::DrawEverythingNoBlit(truth AnimationDraw)
 
     drawlist::capture Capture(DOUBLE_BUFFER);
 #ifdef IVAN_WASM_BROWSER
+    drawlist::WatchLookTile(DoZoom() && OnScreen(CursorPos) && mapcompare::Visible() ? DOUBLE_BUFFER : nullptr,
+                           igraph::GetTileBuffer(), CalculateScreenCoordinates(CursorPos), TILE_V2);
     if(mapcompare::Wanted(drawlist::Renders))
     {
       const area* Area = GetCurrentArea();
@@ -3239,12 +3244,25 @@ void game::DrawEverythingNoBlit(truth AnimationDraw)
     }
 
     if(DoZoom())
-    { //TODO could this zoom feature simply be another stretchregion?
+    {
       B.Src = B.Dest;
       B.Dest = ZoomPos;
       B.Stretch = iZoomFactor;
       graphics::DrawRectangleOutlineAround(DOUBLE_BUFFER, ZoomPos, TILE_V2*iZoomFactor, DARK_GRAY, true);
-      graphics::Stretch(ivanconfig::IsXBRZScale(),DOUBLE_BUFFER,B,false);
+      bitmap* Source = DOUBLE_BUFFER;
+#ifdef IVAN_WASM_BROWSER
+      const v2 MapSource = B.Src;
+      if(auto* Tile = drawlist::LookTile())
+        if(mapcompare::LookSourceUncovered(DOUBLE_BUFFER, B.Src, B.Border))
+        {
+          Source = Tile;
+          B.Src = ZERO_V2;
+        }
+#endif
+      graphics::Stretch(ivanconfig::IsXBRZScale(), Source, B, false);
+#ifdef IVAN_WASM_BROWSER
+      mapcompare::LookZoom(MapSource, B.Dest, B.Border, B.Stretch, ivanconfig::IsXBRZScale(), Source != DOUBLE_BUFFER);
+#endif
     }
 
     igraph::DrawCursor(ScreenCoord, CursorData);
@@ -4719,6 +4737,9 @@ v2 game::PositionQuestion(cfestring& Topic, v2 CursorPos, void (*Handler)(v2),
   igraph::BlitBackGround(v2(16, 6), v2(GetMaxScreenXSize() << 4, 23));
 
   // for zoom
+#ifdef IVAN_WASM_BROWSER
+  mapcompare::ClearLookZoom();
+#endif
   igraph::BlitBackGround(ZoomPos, TILE_V2*iZoomFactor);
   SetDoZoom(false);
 

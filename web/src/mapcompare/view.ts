@@ -2,6 +2,7 @@ import * as Query from '../platform/query.ts';
 import { Presenter } from './present.ts';
 import { Inside, Renderer, Require } from './renderer.ts';
 import type { Rect, Timings } from './renderer.ts';
+import type { LookZoom } from './lookzoom.ts';
 import { Available } from './setting.ts';
 import { Show } from './status.ts';
 import type { Status } from './status.ts';
@@ -10,6 +11,11 @@ import type { Fallback, MapTelemetry } from '../analytics/map.ts';
 export { Renderer, UnsupportedDraw } from './renderer.ts';
 
 const NoPixels = new Uint8Array(0);
+
+interface MapFrame {
+  crop: Rect;
+  zoom: LookZoom | null;
+}
 
 export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
   const Base = document.querySelector('#frame-spare');
@@ -22,11 +28,12 @@ export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
   let Present: ReturnType<typeof Presenter> | null = null;
   let Format = '';
   let Crop: Rect | null = null;
-  let CommittedCrop: Rect | null = null;
+  let Committed: MapFrame | null = null;
   let Ready = false;
   let Renders = 0;
   let Presents = 0;
   let Backdrop = { resets: 0, copiedPixels: 0, skippedPixels: 0 };
+  const Look = { gpuPresents: 0, softwareMapReads: 0, current: null as LookZoom | null };
   const GL: Timings = { upload: 0, submit: 0 };
   const Frames: { visible: boolean; glUpload: number;
                   glSubmit: number; pageBase: number | null; presentCpu: number; interval: number }[] = [];
@@ -68,8 +75,9 @@ export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
     GPU?.close();
     GPU = null;
     Present = null;
-    CommittedCrop = null;
+    Committed = null;
     Ready = false;
+    Look.current = null;
   }
 
   function Fail(Error_: unknown, Kind?: Fallback): false {
@@ -83,17 +91,21 @@ export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
 
   Update();
 
-  function Paint(Rect: Rect | null, Mask: Uint8Array | null): boolean {
+  function Paint(Frame: MapFrame | null, Mask: Uint8Array | null): boolean {
+    Look.current = null;
     if(!Canvas || !Present)
       return false;
     const [W, H] = globalThis.ivanFrame.mapSize();
-    const Visible = !!Rect && W > 0 && H > 0;
+    const Visible = !!Frame && W > 0 && H > 0;
     if(Visible) {
       if(Canvas.width !== W)
         Canvas.width = W;
       if(Canvas.height !== H)
         Canvas.height = H;
-      Present(Rect, Mask, W, H);
+      if(Present(Frame.crop, Mask, W, H, Frame.zoom)) {
+        Look.current = Frame.zoom;
+        Look.gpuPresents++;
+      }
       Presents++;
     }
     Canvas.hidden = !Visible;
@@ -103,8 +115,8 @@ export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
 
   addEventListener('ivan-frame-size', () => {
     try {
-      // Reuse the committed GPU map and mask; no Wasm call from a DOM listener.
-      Paint(CommittedCrop, null);
+      // Reuse the committed map, mask and zoom; no Wasm call from a DOM listener.
+      Paint(Committed, null);
     } catch(Error_) {
       Fail(Error_);
     }
@@ -120,7 +132,7 @@ export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
       if(Stream.firstRender() !== -2 || !Base)
         return false;
       Ready = false;
-      CommittedCrop = null;
+      Committed = null;
       let Creating = false;
       try {
         Crop = [X, Y, Width, Height];
@@ -219,14 +231,17 @@ export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
     profile(): boolean { return Profile || !!(IVAN_POSTHOG_KEY && Telemetry?.active()); },
 
     present(Compatible: number, Mask: Uint8Array, Page: number, Frame: number, Renders = 0,
-            Resets = 0, CopiedPixels = 0, SkippedPixels = 0): void {
+            Resets = 0, CopiedPixels = 0, SkippedPixels = 0, LookReads = 0,
+            Zoom: LookZoom | null = null): void {
       if(Profile && Resets !== Backdrop.resets)
         Backdrop = { resets: Resets, copiedPixels: CopiedPixels, skippedPixels: SkippedPixels };
       let Visible = false;
+      Look.softwareMapReads = LookReads;
       const Start = Profile ? performance.now() : 0;
       try {
-        Visible = Paint(Page >= 0 && Compatible && Ready ? Crop : null, Mask);
-        CommittedCrop = Visible ? Crop : null;
+        const Next = Page >= 0 && Compatible && Ready && Crop ? { crop: Crop, zoom: Zoom } : null;
+        Visible = Paint(Next, Mask);
+        Committed = Visible ? Next : null;
       } catch(Error_) {
         Fail(Error_);
       }
@@ -250,7 +265,7 @@ export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
       return { enabled: Enabled && Allowed, status: State, reason: Reason(State),
                visible: State === 'active', failure: Failure,
                driver: GPU?.driver ?? null, renders: Renders, presents: Presents, crop: Crop, frames: Frames.slice(),
-               backdrop: Backdrop };
+               backdrop: Backdrop, lookZoom: { ...Look } };
     }
   };
 }
