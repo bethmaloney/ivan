@@ -8,6 +8,10 @@ const Zoom = 'DungeonGfxScale = 2;\nXBRZScale = 1;\n';
 const Viewport = { width: 1350, height: 710 };
 const ResizedViewport = { width: 1780, height: 1310 };
 
+// The entrance lantern animates between live captures. Bounds use 800×600 stage coordinates.
+type Box = [left: number, top: number, right: number, bottom: number];
+const Lantern: Record<number, Box> = { 1: [178, 288, 193, 304], 2: [333, 195, 371, 236] };
+
 test.use({
   launchOptions: {
     ...(process.env.IVAN_CHROMIUM ? { executablePath: process.env.IVAN_CHROMIUM } : {}),
@@ -62,8 +66,8 @@ async function Shot(page: Page, Info: TestInfo, Name: string) {
   return PNG;
 }
 
-async function Difference(page: Page, Reference: Buffer, Actual: Buffer) {
-  return page.evaluate(async ([A, B]) => {
+async function Difference(page: Page, Reference: Buffer, Actual: Buffer, AnimationBounds?: Box) {
+  return page.evaluate(async ({ A, B, Animated }) => {
     async function Decode(Source: string) {
       return createImageBitmap(await (await fetch(`data:image/png;base64,${Source}`)).blob());
     }
@@ -81,6 +85,7 @@ async function Difference(page: Page, Reference: Buffer, Actual: Buffer) {
     const ActualPixels = Context.getImageData(0, 0, width, height).data;
     const Mask = Context.createImageData(width, height);
     let Different = 0;
+    let AnimationPixels = 0;
     let MaxChannelDelta = 0;
     const Colors = new Set<number>();
     for(let I = 0; I < ReferencePixels.length; I += 4) {
@@ -90,21 +95,29 @@ async function Difference(page: Page, Reference: Buffer, Actual: Buffer) {
       if(Delta) {
         ++Different;
         MaxChannelDelta = Math.max(MaxChannelDelta, Delta);
-        Mask.data[I] = Mask.data[I + 2] = 255;
+        const X = (I / 4 % width) * 800 / width;
+        const Y = Math.floor(I / 4 / width) * 600 / height;
+        const IsAnimated = Animated && X >= Animated[0] && Y >= Animated[1]
+          && X < Animated[2] && Y < Animated[3];
+        if(IsAnimated)
+          ++AnimationPixels;
+        Mask.data[I] = 255;
+        Mask.data[I + (IsAnimated ? 1 : 2)] = 255;
       }
       Mask.data[I + 3] = 255;
       Colors.add((ActualPixels[I]! << 16) | (ActualPixels[I + 1]! << 8) | ActualPixels[I + 2]!);
     }
     Context.putImageData(Mask, 0, 0);
     return {
-      different: Different, pixels: width * height, maxChannelDelta: MaxChannelDelta, colors: Colors.size,
+      different: Different, animated: AnimationPixels, unexpected: Different - AnimationPixels,
+      pixels: width * height, maxChannelDelta: MaxChannelDelta, colors: Colors.size,
       mask: Different ? Canvas.toDataURL('image/png').split(',')[1]! : null
     };
-  }, [Reference.toString('base64'), Actual.toString('base64')]);
+  }, { A: Reference.toString('base64'), B: Actual.toString('base64'), Animated: AnimationBounds });
 }
 
-async function Compare(page: Page, Info: TestInfo, Name: string, Reference: Buffer, Actual: Buffer) {
-  const { mask, ...Stats } = await Difference(page, Reference, Actual);
+async function Compare(page: Page, Info: TestInfo, Name: string, Reference: Buffer, Actual: Buffer, Animated?: Box) {
+  const { mask, ...Stats } = await Difference(page, Reference, Actual, Animated);
   if(mask)
     await Info.attach(Name + '-diff.png', { body: Buffer.from(mask, 'base64'), contentType: 'image/png' });
   return Stats;
@@ -186,13 +199,15 @@ for(const DPR of [1, 2]) {
       expect(SDL.keys.length).toBeGreaterThanOrEqual(Start.length + 4);
       const Report: Record<string, unknown> = { DPR, keys: SDL.keys, sdl: SDL.stats, page: Browser.stats };
       for(const Name of Object.keys(SDL.frames) as (keyof typeof SDL.frames)[]) {
-        const Stats = await Compare(page, Info, Name, SDL.frames[Name], Browser.frames[Name]);
+        const Stats = await Compare(page, Info, Name, SDL.frames[Name], Browser.frames[Name],
+                                    Name === 'menu' ? undefined : Lantern[DPR]);
         Report[Name] = Stats;
         expect.soft(Stats.colors, Name + ' should not be blank').toBeGreaterThan(16);
-        expect.soft(Stats.different, Name).toBe(0);
+        expect.soft(Stats.unexpected, Name).toBe(0);
       }
-      const Control = await Compare(page, Info, 'positive-popup-control', Browser.frames.resized, Browser.frames.popup);
-      expect(Control.different).toBeGreaterThan(100);
+      const Control = await Compare(page, Info, 'positive-popup-control', Browser.frames.resized,
+                                    Browser.frames.popup, Lantern[DPR]);
+      expect(Control.unexpected).toBeGreaterThan(100);
       await Info.attach('pixel-comparison.json', {
         body: JSON.stringify({ ...Report, positiveControl: Control }, null, 2), contentType: 'application/json'
       });
@@ -229,14 +244,14 @@ test('losing the map context keeps the page-owned frame and accepts input', asyn
   await Press(page, ['ArrowRight']);
   await expect.poll(() => Player(page)).toEqual([11, 14]);
   const ReferenceMoved = await Shot(page, Info, 'map-lost-sdl-reference-after-move');
-  const Stationary = await Compare(page, Info, 'loss', Reference, Lost);
-  const AfterMove = await Compare(page, Info, 'loss-after-move', ReferenceMoved, Moved);
-  const Control = await Compare(page, Info, 'positive-move-control', Lost, Moved);
+  const Stationary = await Compare(page, Info, 'loss', Reference, Lost, Lantern[1]);
+  const AfterMove = await Compare(page, Info, 'loss-after-move', ReferenceMoved, Moved, Lantern[1]);
+  const Control = await Compare(page, Info, 'positive-move-control', Lost, Moved, Lantern[1]);
   await Info.attach('loss-pixel-comparison.json', {
     body: JSON.stringify({ stationary: Stationary, afterMove: AfterMove, positiveControl: Control }, null, 2),
     contentType: 'application/json'
   });
-  expect(Stationary.different).toBe(0);
-  expect(AfterMove.different).toBe(0);
-  expect(Control.different).toBeGreaterThan(100);
+  expect(Stationary.unexpected).toBe(0);
+  expect(AfterMove.unexpected).toBe(0);
+  expect(Control.unexpected).toBeGreaterThan(100);
 });

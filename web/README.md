@@ -177,6 +177,8 @@ the comparison after a move.
 
 The report attaches both captures, pixel counts and diff masks, including a
 deliberately different popup or player position to prove the comparison can fail.
+The entrance lantern can animate between live captures; the diff counts its
+narrow tile area separately (yellow) and requires exact equality elsewhere.
 It covers DPR 1 and 2, a viewport resize, the HUD and a software popup, and 2× in-game
 zoom with xBRZ. Exact screenshots use whole-pixel stage scales: at fractional CSS
 scales Chromium can choose different nearest-neighbor samples for a 2D canvas and
