@@ -37,6 +37,69 @@ async function ResultOf(page: Page, Info: TestInfo) {
   return Result;
 }
 
+test('backdrop copies skip the map interior without changing the SDL frame on WebGL loss', async ({ page }) => {
+  await page.addInitScript(() => {
+    const LoseContext = new URLSearchParams(location.search).get('webgl') === 'on';
+    const Frames: { resets: number; skipped: number; hash: number }[] = [];
+    let View: typeof globalThis.ivanMapView;
+    Object.defineProperty(globalThis, 'ivanMapView', {
+      get: () => View,
+      set(Next: typeof View) {
+        View = Next;
+        const Present = Next.present;
+        Next.present = (...Args) => {
+          const Resets = Args[6] ?? 0, Skipped = Args[8] ?? 0;
+          if(Resets > (Frames.at(-1)?.resets ?? 0)) {
+            // Sample the actual SDL canvas after its swap, before composing WebGL.
+            const Source = document.querySelector<HTMLCanvasElement>('#canvas')!.toDataURL();
+            let Hash = 2166136261;
+            for(let I = 0; I < Source.length; ++I)
+              Hash = Math.imul(Hash ^ Source.charCodeAt(I), 16777619);
+            if(LoseContext && Skipped > (Frames.at(-1)?.skipped ?? 0))
+              document.querySelector<HTMLCanvasElement>('#map-canvas')!.getContext('webgl2')!
+                .getExtension('WEBGL_lose_context')!.loseContext();
+            Frames.push({ resets: Resets, skipped: Skipped, hash: Hash });
+          }
+          Present(...Args);
+        };
+      }
+    });
+    Reflect.set(globalThis, 'testBackdropFrames', Frames);
+  });
+
+  const Recording = await RecordingFor('effects/beams');
+  async function Run(WebGL: 'on' | 'off') {
+    const Finished = page.waitForEvent('console', {
+      predicate: Message => Message.text().startsWith('harness: replay of /compare.rec exhausted')
+    });
+    await Replay(page, `webgl=${WebGL}&mapprofile=on&wipesaves&visual-seed=6818&trace=/game`
+      + '&frame-trace=/frames&draw-trace=/draws&state-trace=/state', Recording);
+    await Finished;
+    await expect(page.locator('#fault')).toBeHidden();
+    return page.evaluate(() => {
+      const Stats = globalThis.ivanMapView.stats();
+      const Frames = Reflect.get(globalThis, 'testBackdropFrames') as { resets: number; skipped: number; hash: number }[];
+      return {
+        backdrop: Stats.backdrop, failure: Stats.failure,
+        frames: Frames.map(({ resets, hash }) => ({ resets, hash })),
+        traces: ['/frames', '/draws', '/game', '/state'].map(Path =>
+          new TextDecoder().decode(globalThis.Module.FS?.readFile(Path)))
+      };
+    });
+  }
+
+  const SDL = await Run('off');
+  const WebGL = await Run('on');
+  expect(WebGL.failure).toContain('context lost');
+  expect(WebGL.backdrop.resets).toBe(SDL.backdrop.resets);
+  expect(SDL.backdrop.skippedPixels).toBe(0);
+  expect(WebGL.backdrop.skippedPixels).toBeGreaterThan(0);
+  expect(WebGL.backdrop.copiedPixels + WebGL.backdrop.skippedPixels).toBe(SDL.backdrop.copiedPixels);
+  expect(new Set(SDL.frames.map(({ hash }) => hash)).size).toBeGreaterThan(1);
+  expect(WebGL.frames).toEqual(SDL.frames);
+  expect(WebGL.traces).toEqual(SDL.traces);
+});
+
 async function Sweep(page: Page, Info: TestInfo, Corpus: string, Recording: string) {
   const Started = performance.now();
   const Finished = page.waitForEvent('console', {

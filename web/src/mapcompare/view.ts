@@ -29,6 +29,7 @@ export function Install(Activate: boolean, Telemetry?: MapTelemetry) {
   let Ready = false;
   let Renders = 0;
   let Presents = 0;
+  let Backdrop = { resets: 0, copiedPixels: 0, skippedPixels: 0 };
   const GL: Timings = { upload: 0, submit: 0 };
   const Frames: { visible: boolean; sdlUpload: number; sdlSubmit: number; glUpload: number;
                   glSubmit: number; presentCpu: number; interval: number }[] = [];
@@ -197,9 +198,13 @@ export function Install(Activate: boolean, Telemetry?: MapTelemetry) {
   return {
     stream: Stream,
     tracking(): boolean { return Ready; },
+    visible(): boolean { return !!Canvas && !Canvas.hidden && !!GPU && !GPU.gl.isContextLost(); },
     profile(): boolean { return Profile || !!(IVAN_POSTHOG_KEY && Telemetry?.active()); },
 
-    present(Compatible: number, Mask: Uint8Array, Upload: number, Submit: number, Frame: number, Renders = 0): void {
+    present(Compatible: number, Mask: Uint8Array, Upload: number, Submit: number, Frame: number, Renders = 0,
+            Resets = 0, CopiedPixels = 0, SkippedPixels = 0): void {
+      if(Profile && Resets !== Backdrop.resets)
+        Backdrop = { resets: Resets, copiedPixels: CopiedPixels, skippedPixels: SkippedPixels };
       let Visible = false;
       const Start = Profile ? performance.now() : 0;
       if(Canvas && SDL && Present && Crop && Ready) {
@@ -237,7 +242,8 @@ export function Install(Activate: boolean, Telemetry?: MapTelemetry) {
       const State = CurrentStatus();
       return { enabled: Enabled && Allowed, status: State, reason: Reason(State),
                visible: State === 'active', failure: Failure,
-               driver: GPU?.driver ?? null, renders: Renders, presents: Presents, crop: Crop, frames: Frames.slice() };
+               driver: GPU?.driver ?? null, renders: Renders, presents: Presents, crop: Crop, frames: Frames.slice(),
+               backdrop: Backdrop };
     }
   };
 }

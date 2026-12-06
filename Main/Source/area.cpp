@@ -83,13 +83,12 @@ void area::SendNewDrawRequest()
   const v2 Right = topLeftCorner + v2(1, 1) + Extent;
   const bitmap* Background = igraph::GetBackGround();
 #ifdef IVAN_WASM_BROWSER
-  mapcompare::Backing("fast", Background, { DOUBLE_BUFFER, {}, {}, {}, { 0 }, 0, 0 });
-  mapcompare::Backing("rect", nullptr, { DOUBLE_BUFFER, {}, Left, Right, { 0 }, DARK_GRAY, 1 });
-  mapcompare::Backing("fill", nullptr, { DOUBLE_BUFFER, {}, topLeftCorner, Extent, { 0 }, BLACK, 0 });
-#endif
+  mapcompare::ResetBackdrop(Background, DOUBLE_BUFFER, Left, Right, topLeftCorner, Extent);
+#else
   Background->FastBlit(DOUBLE_BUFFER);
   DOUBLE_BUFFER->DrawRectangle(Left, Right, DARK_GRAY, true);
   DOUBLE_BUFFER->Fill(topLeftCorner, Extent, BLACK);
+#endif
 }
 
 square* area::GetNeighbourSquare(v2 Pos, int I) const

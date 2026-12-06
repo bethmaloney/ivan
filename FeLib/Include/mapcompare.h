@@ -19,6 +19,7 @@ namespace mapcompare
   bool IsTile(const bitmap* Bitmap);
   void End();
   bool TrackingBacking(const bitmap* Bitmap);
+  void ResetBackdrop(const bitmap* Background, bitmap* Target, v2 Left, v2 Right, v2 Origin, v2 Extent);
   void Backing(const char* Op, const bitmap* Source, cblitdata& Data, bool SoftwareOverlay = false);
   void Effect(const char* Kind, v2 Origin, const v2* Points, int Count, col16 Color);
   void Finish(ulong Renders, ulong Commands);

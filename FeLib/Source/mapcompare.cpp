@@ -2,8 +2,10 @@
 
 #include <emscripten.h>
 #include <algorithm>
+#include <cstring>
 #include <vector>
 
+#include "drawlist.h"
 #include "mapcompare.h"
 #include "mapview.h"
 
@@ -60,16 +62,22 @@ EM_JS(int, IvanMapViewTracking, (), {
   return View && View.tracking();
 });
 
+EM_JS(int, IvanMapViewVisible, (), {
+  var View = globalThis.ivanMapView;
+  return View && View.visible();
+});
+
 EM_JS(int, IvanMapViewProfile, (), {
   var View = globalThis.ivanMapView;
   return View && View.profile();
 });
 
 EM_JS(void, IvanMapViewPresent,
-      (int Compatible, const void* Mask, int Length, double Upload, double Submit, double Frame, unsigned Renders), {
+      (int Compatible, const void* Mask, int Length, double Upload, double Submit, double Frame,
+       unsigned Renders, unsigned Backdrops, double BackdropCopied, double BackdropSkipped), {
   var View = globalThis.ivanMapView;
   if(View) View.present(Compatible, HEAPU8.subarray(Mask >>> 0, (Mask >>> 0) + Length),
-                        Upload, Submit, Frame, Renders >>> 0);
+                        Upload, Submit, Frame, Renders >>> 0, Backdrops >>> 0, BackdropCopied, BackdropSkipped);
 });
 
 namespace
@@ -80,6 +88,8 @@ namespace
   std::vector<unsigned char> SoftwareCoverage;
   bool MirrorBacking;
   bool FullyCovered;
+  unsigned Backdrops;
+  double BackdropCopied, BackdropSkipped;
 
   int Role(const bitmap* Bitmap)
   {
@@ -134,7 +144,8 @@ void mapview::CoverAll(const bitmap* Target)
 void mapview::Present(bool Compatible, double Upload, double Submit, double Frame, ulong Renders)
 {
   IvanMapViewPresent(Compatible && CoverageTarget && !FullyCovered, SoftwareCoverage.data(),
-                     SoftwareCoverage.size(), Upload, Submit, Frame, Renders);
+                     SoftwareCoverage.size(), Upload, Submit, Frame, Renders,
+                     Backdrops, BackdropCopied, BackdropSkipped);
 }
 
 bool mapview::Profile()
@@ -202,6 +213,45 @@ void mapcompare::End()
 bool mapcompare::TrackingBacking(const bitmap* Bitmap)
 {
   return MirrorBacking && !Active && Bitmap == Map;
+}
+
+void mapcompare::ResetBackdrop(const bitmap* Background, bitmap* Target, v2 Left, v2 Right, v2 Origin, v2 Extent)
+{
+  const v2 Zero(0, 0);
+  const bool Mirrored = TrackingBacking(Target)
+    && SendDraw("fast", Background, Target, Zero, Zero, Zero, 0, 0, 0, 1)
+    && SendDraw("rect", nullptr, Target, Zero, Left, Right, 0, DARK_GRAY, 1, 1)
+    && SendDraw("fill", nullptr, Target, Zero, Origin, Extent, 0, BLACK, 0, 1);
+
+  const v2 Size = Background->GetSize(), End = Origin + Extent;
+  int Skipped = 0;
+  if(Mirrored && IvanMapViewVisible() && !drawlist::Active() && Background != Target && Size == Target->GetSize()
+     && Extent.X > 0 && Extent.Y > 0 && Origin.X >= 0 && Origin.Y >= 0 && End.X <= Size.X && End.Y <= Size.Y)
+  {
+    // The outline only writes, and the clear overwrites the entire interior before any read or present.
+    mapview::Cover(Target, 0, 0, Size.X, Size.Y);
+    auto* Dst = Target->GetImage()[0];
+    const auto* Src = Background->GetImage()[0];
+    const size_t Pixel = sizeof(*Src);
+    std::memcpy(Dst, Src, size_t(Origin.Y) * Size.X * Pixel);
+    for(int Y = Origin.Y; Y < End.Y; ++Y)
+    {
+      const size_t Row = size_t(Y) * Size.X;
+      std::memcpy(Dst + Row, Src + Row, Origin.X * Pixel);
+      std::memcpy(Dst + Row + End.X, Src + Row + End.X, (Size.X - End.X) * Pixel);
+    }
+    const size_t Bottom = size_t(End.Y) * Size.X;
+    std::memcpy(Dst + Bottom, Src + Bottom, size_t(Size.Y - End.Y) * Size.X * Pixel);
+    Skipped = Extent.X * Extent.Y;
+  }
+  else
+    Background->FastBlit(Target);
+
+  Target->DrawRectangle(Left, Right, DARK_GRAY, true);
+  Target->Fill(Origin, Extent, BLACK);
+  ++Backdrops;
+  BackdropCopied += Size.X * Size.Y - Skipped;
+  BackdropSkipped += Skipped;
 }
 
 void mapcompare::Backing(const char* Op, const bitmap* Source, cblitdata& Data, bool SoftwareOverlay)
