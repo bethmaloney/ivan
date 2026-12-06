@@ -37,23 +37,25 @@ export function Presenter(GPU: Renderer, Time?: Timings) {
   });
 
   let MaskW = 0, MaskH = 0;
-  return (Crop: Rect, Coverage: Uint8Array, Width: number, Height: number): void => {
+  return (Crop: Rect, Coverage: Uint8Array | null, Width: number, Height: number): void => {
     const Start = Time ? performance.now() : 0;
-    const [, , W, H] = Crop;
-    Require(Coverage.length === W * H, 'invalid map presentation mask');
     GL.activeTexture(GL.TEXTURE1);
     GL.bindTexture(GL.TEXTURE_2D, Mask);
-    GL.pixelStorei(GL.UNPACK_ALIGNMENT, 1);
-    if(MaskW === W && MaskH === H)
-      GL.texSubImage2D(GL.TEXTURE_2D, 0, 0, 0, W, H, GL.RED_INTEGER, GL.UNSIGNED_BYTE, Coverage);
-    else {
-      GL.texImage2D(GL.TEXTURE_2D, 0, GL.R8UI, W, H, 0, GL.RED_INTEGER, GL.UNSIGNED_BYTE, Coverage);
-      GL.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_MIN_FILTER, GL.NEAREST);
-      GL.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_MAG_FILTER, GL.NEAREST);
-      MaskW = W;
-      MaskH = H;
+    if(Coverage) {
+      const [, , W, H] = Crop;
+      Require(Coverage.length === W * H, 'invalid map presentation mask');
+      GL.pixelStorei(GL.UNPACK_ALIGNMENT, 1);
+      if(MaskW === W && MaskH === H)
+        GL.texSubImage2D(GL.TEXTURE_2D, 0, 0, 0, W, H, GL.RED_INTEGER, GL.UNSIGNED_BYTE, Coverage);
+      else {
+        GL.texImage2D(GL.TEXTURE_2D, 0, GL.R8UI, W, H, 0, GL.RED_INTEGER, GL.UNSIGNED_BYTE, Coverage);
+        GL.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_MIN_FILTER, GL.NEAREST);
+        GL.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_MAG_FILTER, GL.NEAREST);
+        MaskW = W;
+        MaskH = H;
+      }
+      GL.pixelStorei(GL.UNPACK_ALIGNMENT, 4);
     }
-    GL.pixelStorei(GL.UNPACK_ALIGNMENT, 4);
     const Uploaded = Time ? performance.now() : 0;
     GPU.compose(Map => {
       GL.activeTexture(GL.TEXTURE0);
@@ -68,7 +70,7 @@ export function Presenter(GPU: Renderer, Time?: Timings) {
     const Error_ = GL.getError();
     Require(!GL.isContextLost(), 'WebGL2 context lost; toggle WebGL off and on to retry');
     Require(Error_ === GL.NO_ERROR, `WebGL2 presentation failed (0x${Error_.toString(16)})`);
-    if(Time) {
+    if(Time && Coverage) {
       Time.upload += Uploaded - Start;
       Time.submit += performance.now() - Uploaded;
     }

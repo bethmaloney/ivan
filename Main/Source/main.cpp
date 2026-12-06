@@ -183,7 +183,9 @@ int main(int argc, char** argv)
   ivanconfig::Initialize();
   igraph::Init();
   game::CreateBusyAnimationCache();
+#ifndef IVAN_WASM_BROWSER
   globalwindowhandler::SetQuitMessageHandler(game::HandleQuitMessage);
+#endif
   globalwindowhandler::SetScrshotDirectory(game::GetScrshotDir());
   specialkeys::init();
   bugfixdp::init();

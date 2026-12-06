@@ -90,7 +90,7 @@ test('a build with a key reports the page, a game and a crash, and keeps no iden
   expect(Kept.keys.filter((Key) => /^ph_|posthog/i.test(Key))).toEqual([]);
 });
 
-for(const Mode of ['webgl', 'sdl', 'refused'] as const) {
+for(const Mode of ['webgl', 'off', 'refused'] as const) {
   test(`a keyed ${Mode} map session reports a single timing summary`, async ({ page, outside }) => {
     if(Mode === 'refused') {
       await page.addInitScript(() => {
@@ -102,7 +102,7 @@ for(const Mode of ['webgl', 'sdl', 'refused'] as const) {
         });
       });
     }
-    await BootGame(page, '?seed=999&sfx=off&music=off' + (Mode === 'sdl' ? '&webgl=off' : ''));
+    await BootGame(page, '?seed=999&sfx=off&music=off' + (Mode === 'off' ? '&webgl=off' : ''));
     test.skip(!await page.evaluate(() => globalThis.ivanPage.modules.includes('analytics')),
               'this dist/ was built without IVAN_POSTHOG_KEY');
     const Reports = () => Events(outside).filter((Each) => Each.event === 'map renderer');
@@ -118,36 +118,23 @@ for(const Mode of ['webgl', 'sdl', 'refused'] as const) {
       await expect(page.locator('#map-canvas')).toBeVisible();
     else if(Mode === 'refused')
       await expect(page.locator('#webgl-status')).toContainText('WebGL2 unavailable');
-    const Expected = await page.evaluate(Mode => {
-      const GL = Module.ctx;
-      const SDLDriver = GL?.getParameter(GL.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? GL.RENDERER);
-      const gpu = Mode === 'webgl' ? ivanMapView.stats().driver : Mode === 'sdl' ? SDLDriver : null;
-      return { build: ivanPage.build, gpu };
-    }, Mode);
-    expect(Expected.gpu).toEqual(Mode === 'refused' ? null : expect.any(String));
+    const Expected = await page.evaluate(Rendered => ({
+      build: ivanPage.build, gpu: Rendered ? ivanMapView.stats().driver : null
+    }), Rendered);
+    expect(Expected.gpu).toEqual(Rendered ? expect.any(String) : null);
     expect(Reports()).toHaveLength(0);
 
     if(Rendered) {
       await Hide();
       await expect.poll(Reports).toHaveLength(1);
     }
-    await page.evaluate(() => {
-      const GL = Module.ctx;
-      // The runtime may already have lost the SDL context at pagehide.
-      delete Module.ctx;
-      try {
-        window.dispatchEvent(new PageTransitionEvent('pagehide'));
-      } finally {
-        if(GL)
-          Module.ctx = GL;
-      }
-    });
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
     await expect.poll(Reports).toHaveLength(1);
 
     const Props = Reports()[0]!.properties;
     expect(Props).toMatchObject({
-      ...Expected, renderer: Rendered ? 'webgl' : Mode === 'sdl' ? 'sdl' : 'canvas2d', fallback: !Rendered,
-      fallback_reason: Rendered ? null : Mode === 'sdl' ? 'opt_out' : 'creation_failure',
+      ...Expected, renderer: Rendered ? 'webgl' : 'canvas2d', fallback: !Rendered,
+      fallback_reason: Rendered ? null : Mode === 'off' ? 'opt_out' : 'creation_failure',
       renders: expect.any(Number), presents: expect.any(Number), webgl_presents: expect.any(Number),
       interval_samples: expect.any(Number)
     });
@@ -158,7 +145,9 @@ for(const Mode of ['webgl', 'sdl', 'refused'] as const) {
       expect(Number(Props['webgl_presents'])).toBeGreaterThan(0);
     else
       expect(Props['webgl_presents']).toBe(0);
-    for(const Phase of ['upload', 'submit', 'interval']) {
+    if(!Rendered)
+      expect(Props).toMatchObject({ upload_median_ms: null, upload_p95_ms: null });
+    for(const Phase of Rendered ? ['upload', 'submit', 'interval'] : ['submit', 'interval']) {
       const Median = Props[`${Phase}_median_ms`];
       const P95 = Props[`${Phase}_p95_ms`];
       expect(Median).toEqual(expect.any(Number));

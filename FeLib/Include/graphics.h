@@ -35,7 +35,6 @@ class graphics
   friend class bitmap;
   static void Init();
   static void DeInit();
-  static void SetAllowMouseInFullScreen(bool b);
   static int GetScale(){return Scale;}
 
   static void SetScale(int);
@@ -45,9 +44,6 @@ class graphics
   static void Stretch(bool, bitmap*, blitdata&, bool);
   static void DrawRectangleOutlineAround(bitmap* bmpAt, v2 v2TopLeft, v2 v2Border, col16 color, bool wide);
   static void BlitDBToScreen();
-#ifdef IVAN_WASM_BROWSER
-  static void RefreshPresentation();
-#endif
 
   static void DrawAboveAll(bitmap* bmpBuffer);
   static void AddDrawAboveAll(drawabove da, int iPriority, const char* desc);
@@ -56,7 +52,6 @@ class graphics
   static bitmap* GetDoubleBuffer() { return DoubleBuffer; }
   static void LoadDefaultFont(cfestring&);
   static rawbitmap* GetDefaultFont() { return DefaultFont; }
-  static void SetSwitchModeHandler(void (*What)()){ SwitchModeHandler = What; }
 
   static int AddStretchRegion(blitdata B,const char* strId);
   static int GetTotSRegions();
@@ -81,18 +76,22 @@ class graphics
   static int  SetSRegionBlitdata(int iIndex, blitdata B);
   static void SetSRegionClearSquaresAt(int iIndex, v2 v2Size, std::vector<v2> vv2);
 
+#ifdef IVAN_WASM_BROWSER
+  static truth IsFullscreen();
+#else
+  static void SetAllowMouseInFullScreen(bool b);
+  static void SetSwitchModeHandler(void (*What)()){ SwitchModeHandler = What; }
   static SDL_Window* GetWindow(){return Window;};
+#endif
 
  private:
-  static void PresentSDL(const packcol16*
-#ifdef IVAN_WASM_BROWSER
-                         , double* Upload = nullptr, double* Submit = nullptr
-#endif
-                         );
+#ifndef IVAN_WASM_BROWSER
+  static void PresentSDL(const packcol16*);
   static SDL_Window* Window;
   static SDL_Renderer* Renderer;
   static SDL_Texture* Texture;
   static void (*SwitchModeHandler)();
+#endif
   static bitmap* DoubleBuffer;
   static bitmap* StretchedBuffer;
   static truth bAllowStretchedRegionsBlit;

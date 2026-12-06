@@ -30,7 +30,6 @@
 #ifdef IVAN_WASM_BROWSER
 
 #include <emscripten.h>
-#include <emscripten/html5.h>
 
 /* Pull synchronously: a DOM listener must not call into suspended wasm (§11). */
 
@@ -108,10 +107,12 @@ ulong globalwindowhandler::Tick;
 truth globalwindowhandler::ControlLoopsEnabled = true;
 truth globalwindowhandler::playInBackground=false;
 festring globalwindowhandler::ScrshotDirectoryName = "";
+#ifndef IVAN_WASM_BROWSER
 truth bLastSDLkeyEventIsKeyUp=false;
 
 std::vector<SDL_GameController*> globalwindowhandler::controllers;
 v2 globalwindowhandler::controller_direction;
+#endif
 
 std::queue<mouseclick> globalwindowhandler::MouseBuffer;
 mouseclick globalwindowhandler::LastMouseEvent;
@@ -183,10 +184,13 @@ static int ReplayKey(mouseclick& Mouse)
 #include <algorithm>
 
 std::vector<int> globalwindowhandler::KeyBuffer;
+#ifndef IVAN_WASM_BROWSER
 truth (*globalwindowhandler::QuitMessageHandler)() = 0;
+#endif
 bool (*globalwindowhandler::FunctionKeyHandler)(SDL_Keycode) = 0;
 bool (*globalwindowhandler::ControlKeyHandler)(SDL_Keycode) = 0;
 
+#ifndef IVAN_WASM_BROWSER
 void globalwindowhandler::Init()
 {
   /* graphics::SetMode creates no window when headless, and SDL_ShowWindow of
@@ -195,31 +199,8 @@ void globalwindowhandler::Init()
   if(!harness::IsHeadless())
     SDL_ShowWindow(graphics::GetWindow());
 
-#ifdef IVAN_WASM_BROWSER
-  /* Ignored rather than merely unread: SDL's listeners are on window, and an
-     ignored type is also one it stops calling preventDefault for (§11.2). */
-
-  SDL_EventState(SDL_KEYDOWN, SDL_IGNORE);
-  SDL_EventState(SDL_KEYUP, SDL_IGNORE);
-  SDL_EventState(SDL_TEXTINPUT, SDL_IGNORE);
-
-  if(!harness::IsHeadless())
-  {
-    /* SDL's Emscripten backend still calls into wasm for ignored mouse events,
-       and cancels touchend unconditionally. Remove only its pointer callbacks. */
-    emscripten_set_mousedown_callback("#canvas", nullptr, false, nullptr);
-    emscripten_set_mouseup_callback(EMSCRIPTEN_EVENT_TARGET_DOCUMENT, nullptr, false, nullptr);
-    emscripten_set_mousemove_callback("#canvas", nullptr, false, nullptr);
-    emscripten_set_mouseenter_callback("#canvas", nullptr, false, nullptr);
-    emscripten_set_mouseleave_callback("#canvas", nullptr, false, nullptr);
-    emscripten_set_wheel_callback("#canvas", nullptr, false, nullptr);
-    emscripten_set_touchstart_callback("#canvas", nullptr, false, nullptr);
-    emscripten_set_touchmove_callback("#canvas", nullptr, false, nullptr);
-    emscripten_set_touchend_callback("#canvas", nullptr, false, nullptr);
-    emscripten_set_touchcancel_callback("#canvas", nullptr, false, nullptr);
-  }
-#endif
 }
+#endif
 
 int iCountFPS=0;
 int iLastSecondFPS=0;
@@ -432,8 +413,6 @@ void globalwindowhandler::DiscardBufferedInput()
 
 int globalwindowhandler::GetKey(truth EmptyBuffer)
 {
-  SDL_Event Event;
-
   /* Deliberately above everything else in this function: the buffer drain, the
      key timeout reference time, the window focus test, SDL_Delay and
      SDL_WaitEvent. So a replay never blocks, never depends on focus and runs
@@ -446,7 +425,7 @@ int globalwindowhandler::GetKey(truth EmptyBuffer)
 
   if(EmptyBuffer)
   {
-    PollEvents(&Event);
+    PollEvents();
     KeyBuffer.clear();
     MouseBuffer = {};
   }
@@ -499,7 +478,7 @@ int globalwindowhandler::GetKey(truth EmptyBuffer)
       if(bPlay && !ControlLoopsEnabled)
         bPlay=false;
 
-      bool bHasEvents=PollEvents(&Event)>0;
+      bool bHasEvents=PollEvents()>0;
 
       if(!bHasEvents)
       {
@@ -541,9 +520,9 @@ int globalwindowhandler::GetKey(truth EmptyBuffer)
             SDL_Delay(iDelayMS);
           }else{
 #ifdef IVAN_WASM_BROWSER
-            /* No key is an SDL event here, so SDL_WaitEvent would sleep through one. */
             SDL_Delay(1000/30);
 #else
+            SDL_Event Event;
             SDL_WaitEvent(&Event);DBGLN;
             ProcessMessage(&Event);DBGLN;
 #endif
@@ -555,19 +534,10 @@ int globalwindowhandler::GetKey(truth EmptyBuffer)
   }
 }
 
-uint globalwindowhandler::PollEvents(SDL_Event* pEvent)
+uint globalwindowhandler::PollEvents()
 {
-  if(pEvent==NULL)
-    pEvent=new SDL_Event();
-
   uint i=0;
-  while(SDL_PollEvent(pEvent)){
-    ProcessMessage(pEvent);
-    i++;
-  }
-
 #ifdef IVAN_WASM_BROWSER
-  graphics::RefreshPresentation();
   for(int Code = IvanInputNext(); Code; Code = IvanInputNext())
   {
     ProcessPageKey(Code);
@@ -585,6 +555,12 @@ uint globalwindowhandler::PollEvents(SDL_Event* pEvent)
     Event.wheelY = Data[3];
     Event.IsMotion = !Event.btn && !Event.wheelY;
     BufferMouseEvent(Event);
+    i++;
+  }
+#else
+  SDL_Event Event;
+  while(SDL_PollEvent(&Event)){
+    ProcessMessage(&Event);
     i++;
   }
 #endif
@@ -624,8 +600,6 @@ uint globalwindowhandler::UpdateMouse()
 
 int globalwindowhandler::ReadKey()
 {
-  SDL_Event Event;
-
   /* Delegating reuses GetKey's single replay funnel, so exhaustion handling
      and recording are inherited. A live ReadKey usually answers 0 for nothing
      pending while this always answers the next key: the loops it feeds are
@@ -636,14 +610,15 @@ int globalwindowhandler::ReadKey()
     return GetKey(false);
 
 #ifdef IVAN_WASM_BROWSER
-  PollEvents(&Event);
+  PollEvents();
 #else
   if( playInBackground || WindowHasFocus() )
   {
-    PollEvents(&Event);
+    PollEvents();
   }
   else
   {
+    SDL_Event Event;
     SDL_WaitEvent(&Event);
     ProcessMessage(&Event);
   }
@@ -654,8 +629,6 @@ int globalwindowhandler::ReadKey()
 
 truth globalwindowhandler::WaitForKeyEvent(uint Key)
 {
-  SDL_Event Event;
-
   /* Required, not just tidy: character::Act calls WAIT_FOR_KEY_DOWN every tick
      of a voluntary multi turn action, and without focus the SDL_WaitEvent
      below never returns. False also stops a replay from interrupting such an
@@ -671,8 +644,6 @@ truth globalwindowhandler::WaitForKeyEvent(uint Key)
   /* What the native loop below does: everything pending is thrown away, and the
      answer is whether one of them was the event asked for. */
 
-  while(SDL_PollEvent(&Event)) {}
-
   int State = IvanInputState();
 
   while(IvanInputNext()) {}
@@ -680,6 +651,7 @@ truth globalwindowhandler::WaitForKeyEvent(uint Key)
 
   return State & (Key == SDL_KEYDOWN ? PAGE_KEY_DOWN_SEEN : PAGE_LAST_WAS_KEY_UP);
 #else
+  SDL_Event Event;
   if( playInBackground || WindowHasFocus() )
   {
     while(SDL_PollEvent(&Event))
@@ -726,6 +698,15 @@ bool globalwindowhandler::IsMouseAtRect(v2 v2TopLeft, v2 v2BorderOrBottomRigh, b
     v2MP.Y < v2BottomRight.Y    ;
 }
 
+void globalwindowhandler::AddKeyToBuffer(int KeyPressed)
+{ DBG1(KeyPressed);
+  if(KeyPressed==0)return;
+
+  if( std::find(KeyBuffer.begin(), KeyBuffer.end(), KeyPressed) == KeyBuffer.end() ) //prevent dups TODO because of fast key-repeat OS feature? should be the last key on buffer only then
+    KeyBuffer.push_back(KeyPressed);
+}
+
+#ifndef IVAN_WASM_BROWSER
 int globalwindowhandler::ChkCtrlKey(SDL_Event* Event)
 {
   if(Event->key.keysym.mod & KMOD_CTRL){ //if CTRL is pressed, user expects something else than the normal key, therefore not permissive
@@ -895,18 +876,7 @@ void globalwindowhandler::ProcessKeyDownMessage(SDL_Event* Event)
   AddKeyToBuffer(KeyPressed);
 }
 
-/**
- * buffer of yet non processed commands/textInput
- */
-void globalwindowhandler::AddKeyToBuffer(int KeyPressed)
-{ DBG1(KeyPressed);
-  if(KeyPressed==0)return;
-
-  if( std::find(KeyBuffer.begin(), KeyBuffer.end(), KeyPressed) == KeyBuffer.end() ) //prevent dups TODO because of fast key-repeat OS feature? should be the last key on buffer only then
-    KeyBuffer.push_back(KeyPressed);
-}
-
-#ifdef IVAN_WASM_BROWSER
+#else
 
 /* The page already applied modifiers; only the handler calls still need SDL keycodes. */
 
@@ -950,6 +920,7 @@ void globalwindowhandler::BufferMouseEvent(mouseclick mc)
   MouseBuffer.push(mc);
 }
 
+#ifndef IVAN_WASM_BROWSER
 void globalwindowhandler::ProcessMessage(SDL_Event* Event)
 {
   Uint32 type = Event->type;
@@ -971,15 +942,10 @@ void globalwindowhandler::ProcessMessage(SDL_Event* Event)
    case SDL_QUIT:
     if(!QuitMessageHandler || QuitMessageHandler())
     {
-#ifdef IVAN_WASM_BROWSER
-      harness::Shutdown();
-      FlushUserDataBeforeExit();
-#endif
       exit(0);
     }
     return;
 
-#ifndef IVAN_WASM_BROWSER
    case SDL_MOUSEBUTTONUP:
      if(Event->button.clicks>0){
        mouseclick mc;
@@ -1012,8 +978,6 @@ void globalwindowhandler::ProcessMessage(SDL_Event* Event)
      BufferMouseEvent(mc);
      break;
    }
-#endif
-
    case SDL_TEXTINPUT: DBG2(Event->key.keysym.sym,Event->text.text[0]);
      AddKeyToBuffer(Event->text.text[0]);
      break;
@@ -1071,6 +1035,7 @@ void globalwindowhandler::ProcessMessage(SDL_Event* Event)
   }
 
 }
+#endif
 
 // returns true if shift is being pressed
 // else false

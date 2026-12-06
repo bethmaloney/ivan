@@ -25,12 +25,12 @@ textarea — a page that advertises what built the thing rather than what the th
 **Four things are load-bearing, because the runtime and the page's own bundle reach into them by
 name.**
 
-- **`id="canvas"`** — Emscripten's SDL2 port looks up that id at video init. The page still
-  uses it for input, focus and layout. `id="software-canvas"` presents the same logical
-  framebuffer above it when WebGL is selected, below the WebGL map and DOM UI.
+- **`id="canvas"`** — the page's Canvas 2D framebuffer and stable input/focus target.
+  A pointer-transparent spare can present the same pixels if its context fails, below the
+  separate WebGL map and DOM UI.
 - **`var Module`, global, before `ivan.js` loads.** `ivan.js` opens with
   `var Module = typeof Module != 'undefined' ? Module : {}`, and the bundle takes the same object, so
-  the canvas, the status hooks, the `preRun` hook and run dependency that hold startup back for
+  the status hooks, the `preRun` hook and run dependency that hold startup back for
   IndexedDB, and `--record`'s argv all arrive through it. `onAbort` is chained rather than replaced:
   the shell sets one and `web/src/harness` wraps it.
 - **`<script src="ivan-page.js">`, after the `Module` literal and before `{{{ SCRIPT }}}`.** Both

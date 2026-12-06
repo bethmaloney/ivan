@@ -119,6 +119,20 @@ test('returning from a software prompt presents the gameplay backdrop before reo
   await expect(Dialog).toBeHidden();
 });
 
+test('the fullscreen setting reflects the page state after entering and exiting', async ({ page }) => {
+  await Boot(page, Game + '&webgl=off');
+  await Press(page, [...Start, 'Backslash']);
+  await Filter(page, 'full screen mode');
+  const Option = page.getByRole('option', { name: /full screen mode/i });
+  await expect(Option).toHaveText(/no\s*$/);
+  await Option.click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement?.id)).toBe('frame');
+  await expect(Option).toHaveText(/yes\s*$/);
+  await Option.click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
+  await expect(Option).toHaveText(/no\s*$/);
+});
+
 test('settings reveal the restored selection on an overflowing page', async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 520 });
   await Boot(page, Game);

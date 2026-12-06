@@ -117,7 +117,7 @@ if(IVAN_POSTHOG_KEY) {
 
 const Probe = globalThis.ivanMapCompare = MapCompare.Install();
 globalThis.ivanFrame = Frame.Install();
-globalThis.ivanMapView = MapView.Start(globalThis.ivanFrame.enable, View => {
+globalThis.ivanMapView = MapView.Start(View => {
   globalThis.ivanMapView = View;
   globalThis.ivanMapCompare = { ...View.stream, stats: Probe.stats };
 }, Runtime => {

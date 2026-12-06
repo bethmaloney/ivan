@@ -617,20 +617,20 @@ timezone, and ids for the session and the page load. PostHog's servers see the
 IP address and derive a country and city from it; "Discard client IP data" in
 the PostHog project's settings is where that is turned off, not here.
 
-The map event reports the active renderer (`webgl`, `canvas2d` or `sdl`, ignoring brief
+The map event reports the active renderer (`webgl` or `canvas2d`, ignoring brief
 software-only overlays) and the most recent WebGL failure (`creation_failure`, `context_loss`,
-`load_failure`, `render_failure`), or `opt_out` for an explicit SDL choice.
+`load_failure`, `render_failure`), or `opt_out` for an explicit software-map choice.
 A software frame alone, without an opt-out or failure, is not a fallback. `gpu` is the
-WebGL driver string `ivanMapView.stats()` shows, or the same query on the
-existing SDL WebGL context at the first map present (`null` if unavailable).
-It can distinguish GPU and
-driver models; there is no new ID, storage, context creation, or pixel readback.
+WebGL driver string `ivanMapView.stats()` shows when WebGL is active, and `null` otherwise.
+It can distinguish GPU and driver models; there is no new ID, storage, context creation,
+or pixel readback.
 
 `renders` counts map draws and `presents` counts frames with a new map draw.
 `webgl_presents` is the subset that showed the WebGL map. Timing percentiles use
 up to the last 1,024 samples of the reported renderer. Upload and submit are CPU
-timings. Submit includes the Canvas 2D conversion and paint when that base is
-active, plus map submission for WebGL. The interval is wall time
+timings. Software has no map upload, so its upload percentiles are `null`.
+Submit includes the Canvas 2D conversion and paint, plus map submission for WebGL.
+The interval is wall time
 between consecutive map presents in that mode, including browser scheduling;
 its percentiles are `null` if there was no such pair. No raw timings, pixels or
 WebGL error text leave the page. Headless and comparison-oracle runs do not

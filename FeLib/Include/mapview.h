@@ -24,7 +24,7 @@ namespace mapview
     ~MapWrite() { CoverageTarget = Saved; }
   };
 
-  void Present(bool Compatible, double Upload, double Submit, double Page, double Frame, unsigned long Renders);
+  void Present(bool Compatible, double Page, double Frame, unsigned long Renders);
   bool Profile();
 #else
   inline void Cover(const bitmap*, int, int, int, int) {}

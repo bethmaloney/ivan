@@ -40,7 +40,7 @@ async function WaitingForMap(page: Page) {
     visible: false, failure: null, driver: null, renders: 0, presents: 0
   });
   await expect(page.locator('#map-canvas')).toHaveCount(0);
-  await expect(page.locator('#software-canvas')).toBeVisible();
+  await expect(page.locator('#canvas')).toBeVisible();
 }
 
 test('a fresh visit shows the WebGL map and opting out persists across reload', async ({ page }) => {
@@ -59,16 +59,16 @@ test('a fresh visit shows the WebGL map and opting out persists across reload', 
   expect(Downloaded).toHaveLength(1);
 
   await Toggle.click();
-  await expect(page.locator('#webgl-status')).toHaveText('WebGL off · SDL');
+  await expect(page.locator('#webgl-status')).toHaveText('WebGL off · software frame');
   await expect(page.locator('#map-canvas')).toHaveCount(0);
-  await expect(page.locator('#software-canvas')).toBeHidden();
+  await expect(page.locator('#frame-spare')).toBeHidden();
   await page.reload();
   await expect(page.locator('#veil')).toBeHidden();
   await expect(Toggle).toHaveAttribute('aria-pressed', 'false');
   await EnterDungeon(page);
   expect(await Stats(page)).toMatchObject({ enabled: false, status: 'off', visible: false, renders: 0, presents: 0 });
   await expect(page.locator('#map-canvas')).toHaveCount(0);
-  await expect(page.locator('#software-canvas')).toBeHidden();
+  await expect(page.locator('#frame-spare')).toBeHidden();
   expect(Downloaded).toHaveLength(1);
   await Toggle.click();
   await Visible(page);
@@ -114,7 +114,7 @@ test('a refused map context leaves the page-owned software frame and input worki
   await expect.poll(async () => (await Stats(page)).failure).toContain('WebGL2 unavailable');
   await expect(page.locator('#webgl-status')).toHaveText(/Using software frame:.*WebGL2 unavailable/);
   await expect(page.locator('#map-canvas')).toHaveCount(0);
-  await expect(page.locator('#software-canvas')).toBeVisible();
+  await expect(page.locator('#canvas')).toBeVisible();
   await Press(page, ['ArrowRight']);
   await expect.poll(() => Player(page)).toEqual([8, 13]);
 });
@@ -125,7 +125,7 @@ test('a failed map module download explains the software fallback rather than wa
   await expect(page.locator('#webgl-status')).toContainText('Using software frame: Could not load the WebGL map module');
   expect(await Stats(page)).toMatchObject({ status: 'failed', visible: false, failure: expect.any(String) });
   await expect(page.locator('#map-canvas')).toHaveCount(0);
-  await expect(page.locator('#software-canvas')).toBeVisible();
+  await expect(page.locator('#canvas')).toBeVisible();
 });
 
 test('the visible path does not read back, and context loss reveals the software frame without interrupting input', async ({ page }) => {
@@ -151,7 +151,7 @@ test('the visible path does not read back, and context loss reveals the software
   await expect.poll(async () => (await Stats(page)).failure).toContain('context lost');
   await expect(page.locator('#webgl-status')).toHaveText(/Using software frame:.*context lost/);
   await expect(page.locator('#map-canvas')).toHaveCount(0);
-  await expect(page.locator('#software-canvas')).toBeVisible();
+  await expect(page.locator('#canvas')).toBeVisible();
   await Press(page, ['ArrowLeft']);
   await expect.poll(() => Player(page)).toEqual([7, 13]);
   await expect(page.locator('#fault')).toBeHidden();
@@ -173,7 +173,7 @@ test('an invalid map command drops only WebGL', async ({ page }) => {
   });
   await expect.poll(async () => (await Stats(page)).failure).toContain('invalid-test-command');
   await expect(page.locator('#map-canvas')).toHaveCount(0);
-  await expect(page.locator('#software-canvas')).toBeVisible();
+  await expect(page.locator('#canvas')).toBeVisible();
   await Press(page, ['ArrowRight']);
   await expect.poll(() => Player(page)).toEqual([8, 13]);
 });
@@ -209,7 +209,7 @@ test('a centred software popup stays above the map while WebGL is switched off',
     const [X, Y, W, H] = View.stats().crop!;
     const Mask = Reflect.get(Canvas, 'ivanTestMask') as Uint8Array;
     globalThis.ivanMapCompare.draw('fill', 0, 1, 0, 0, X, Y, W, H, 0, 0xf81f, 0, 0, 0, 0, 0, 0, new Uint8Array(), 1);
-    View.present(1, Mask, 0, 0, 0);
+    View.present(1, Mask, 0, 0);
     const GL = Canvas.getContext('webgl2')!;
     function Pixel(x: number, y: number): number[] {
       const RGBA = new Uint8Array(4);
@@ -222,7 +222,7 @@ test('a centred software popup stays above the map while WebGL is switched off',
   expect((await page.screenshot({ clip: Clip })).equals(Before)).toBe(true);
   await page.getByRole('button', { name: 'WebGL' }).click();
   await expect(page.locator('#map-canvas')).toHaveCount(0);
-  const After = await page.screenshot({ clip: Clip, path: Info.outputPath('popup-sdl.png') });
+  const After = await page.screenshot({ clip: Clip, path: Info.outputPath('popup-software.png') });
   expect(Before.equals(After)).toBe(true);
   await Press(page, ['Escape', 'Escape', 'ArrowRight']);
   await expect.poll(() => Player(page)).toEqual([8, 13]);
@@ -241,10 +241,10 @@ for(const DPR of [1, 2]) {
       expect(Sizes).toEqual([[800 * DPR, 600 * DPR], [800 * DPR, 600 * DPR]]);
 
       async function ClickSquare(X: number, Y: number, Position: [number, number]) {
-        const SDL = page.locator('#canvas');
-        const Box = (await SDL.boundingBox())!;
+        const Canvas = page.locator('#canvas');
+        const Box = (await Canvas.boundingBox())!;
         expect(await page.locator('#map-canvas').boundingBox()).toEqual(Box);
-        await expect.poll(() => SDL.evaluate(Node => document.elementFromPoint(
+        await expect.poll(() => Canvas.evaluate(Node => document.elementFromPoint(
           Node.getBoundingClientRect().left + 20, Node.getBoundingClientRect().top + 20)?.id)).toBe('canvas');
         const Pixel = [Box.x + X * Box.width / 800, Box.y + Y * Box.height / 600] as const;
         const Before = (await Consumed(page)).length;
@@ -262,6 +262,17 @@ for(const DPR of [1, 2]) {
       await ClickSquare(136, 296, [7, 13]);
       await page.evaluate(() => document.exitFullscreen());
       await Visible(page);
+
+      if(DPR === 1) {
+        const Session = await page.context().newCDPSession(page);
+        await Session.send('Emulation.setDeviceMetricsOverride', {
+          width: 1019, height: 747, deviceScaleFactor: 2, mobile: false
+        });
+        await expect.poll(() => page.locator('#canvas, #map-canvas').evaluateAll(Canvases =>
+          Canvases.map(Node => [(Node as HTMLCanvasElement).width, (Node as HTMLCanvasElement).height])))
+          .toEqual([[1600, 1200], [1600, 1200]]);
+        await ClickSquare(152, 296, [8, 13]);
+      }
     });
   });
 }

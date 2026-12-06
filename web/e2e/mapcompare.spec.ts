@@ -33,10 +33,10 @@ test('backdrop copies skip the map interior without changing the software frame 
         View = Next;
         const Present = Next.present;
         Next.present = (...Args) => {
-          const Resets = Args[6] ?? 0, Skipped = Args[8] ?? 0;
+          const Resets = Args[5] ?? 0, Skipped = Args[7] ?? 0;
           if(Resets > (Frames.at(-1)?.resets ?? 0)) {
             // Sample the presented software frame before composing WebGL.
-            const Source = document.querySelector<HTMLCanvasElement>('#software-canvas')!.toDataURL();
+            const Source = document.querySelector<HTMLCanvasElement>('#canvas')!.toDataURL();
             let Hash = 2166136261;
             for(let I = 0; I < Source.length; ++I)
               Hash = Math.imul(Hash ^ Source.charCodeAt(I), 16777619);
@@ -138,14 +138,14 @@ const ControlRender = 3776;
 const ControlCrop = [224, 256, 32, 32];
 const ControlQuery = `mapcompare=${ControlRender}&mapcrop=${ControlCrop.join(',')}`;
 
-test('live SDL dungeon matches three consecutive offscreen WebGL2 renders', async ({ page }, Info) => {
+test('live software dungeon matches three consecutive offscreen WebGL2 renders', async ({ page }, Info) => {
   test.setTimeout(150_000);
   await Replay(page, ControlQuery, await RecordingFor('autoplay-2000'));
   const Result = await ResultOf(page, Info);
   await expect(page.locator('#canvas')).toBeVisible();
-  const Screenshot = Info.outputPath('sdl-canvas.png');
+  const Screenshot = Info.outputPath('software-canvas.png');
   await page.locator('#canvas').screenshot({ path: Screenshot });
-  await Info.attach('SDL canvas', { path: Screenshot, contentType: 'image/png' });
+  await Info.attach('Software canvas', { path: Screenshot, contentType: 'image/png' });
   expect(Result).toMatchObject({ status: 'complete', crop: ControlCrop, failure: null });
   expect(Result.frames).toHaveLength(3);
   for(const [I, Frame] of Result.frames.entries()) {

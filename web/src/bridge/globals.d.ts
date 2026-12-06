@@ -212,8 +212,8 @@ interface IvanModal {
  *
  * Narrow on purpose: @types/emscripten describes a complete EmscriptenModule,
  * and every field of it web/ does not touch is a field a reader would have to
- * check against reality. shell.html puts the rest on the same object (canvas,
- * setStatus, monitorRunDependencies) and ivan.js fills in what the runtime
+ * check against reality. shell.html puts status hooks on the same object
+ * and ivan.js fills in what the runtime
  * owns.
  *
  * Both members are optional for the same reason and it is not defensiveness:
@@ -224,7 +224,6 @@ interface IvanModal {
 
 interface IvanModule {
   arguments?: string[];
-  ctx?: WebGLRenderingContext | WebGL2RenderingContext;
 
   /* shell.html's, not the runtime's: the high-water mark of what startup was
      ever waiting for. Read by the browser test, which is the only assertion
