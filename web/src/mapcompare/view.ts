@@ -2,6 +2,7 @@ import * as Query from '../platform/query.ts';
 import { Presenter } from './present.ts';
 import { Inside, Renderer, Require } from './renderer.ts';
 import type { Rect, Timings } from './renderer.ts';
+import type { LookZoom } from './lookzoom.ts';
 import { Available } from './setting.ts';
 import { Show } from './status.ts';
 import type { Status } from './status.ts';
@@ -27,6 +28,7 @@ export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
   let Renders = 0;
   let Presents = 0;
   let Backdrop = { resets: 0, copiedPixels: 0, skippedPixels: 0 };
+  const Look = { gpuPresents: 0, softwareMapReads: 0, current: null as LookZoom | null };
   const GL: Timings = { upload: 0, submit: 0 };
   const Frames: { visible: boolean; sdlUpload: number; sdlSubmit: number; glUpload: number;
                   glSubmit: number; pageBase: number | null; presentCpu: number; interval: number }[] = [];
@@ -69,6 +71,7 @@ export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
     GPU = null;
     Present = null;
     Ready = false;
+    Look.current = null;
   }
 
   function Fail(Error_: unknown, Kind?: Fallback): false {
@@ -192,10 +195,13 @@ export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
     profile(): boolean { return Profile || !!(IVAN_POSTHOG_KEY && Telemetry?.active()); },
 
     present(Compatible: number, Mask: Uint8Array, Upload: number, Submit: number, Frame: number, Renders = 0,
-            Resets = 0, CopiedPixels = 0, SkippedPixels = 0, Page = -1): void {
+            Resets = 0, CopiedPixels = 0, SkippedPixels = 0, Page = -1, LookReads = 0,
+            Zoom: LookZoom | null = null): void {
       if(Profile && Resets !== Backdrop.resets)
         Backdrop = { resets: Resets, copiedPixels: CopiedPixels, skippedPixels: SkippedPixels };
-      let Visible = false;
+    let Visible = false;
+    Look.current = null;
+    Look.softwareMapReads = LookReads;
       const Start = Profile ? performance.now() : 0;
       if(Canvas && SDL && Present && Crop && Ready) {
         try {
@@ -204,7 +210,10 @@ export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
               Canvas.width = SDL.width;
             if(Canvas.height !== SDL.height)
               Canvas.height = SDL.height;
-            Present(Crop, Mask, Canvas.width, Canvas.height);
+            if(Present(Crop, Mask, Canvas.width, Canvas.height, Zoom)) {
+              Look.current = Zoom;
+              Look.gpuPresents++;
+            }
             Presents++;
             Visible = true;
           }
@@ -234,7 +243,7 @@ export function Install(Enabled: boolean, Telemetry?: MapTelemetry) {
       return { enabled: Enabled && Allowed, status: State, reason: Reason(State),
                visible: State === 'active', failure: Failure,
                driver: GPU?.driver ?? null, renders: Renders, presents: Presents, crop: Crop, frames: Frames.slice(),
-               backdrop: Backdrop };
+               backdrop: Backdrop, lookZoom: { ...Look } };
     }
   };
 }
