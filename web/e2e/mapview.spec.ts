@@ -48,7 +48,7 @@ test('a fresh visit shows the WebGL map and opting out persists across reload', 
     if(Request.url().endsWith('/ivan-map-view.mjs'))
       Downloaded.push(Request.url());
   });
-  await Boot(page, Query + '&saves=off');
+  await Boot(page, Query + '&wipesaves');
   const Toggle = page.getByRole('button', { name: 'WebGL' });
   await expect(Toggle).toHaveAttribute('aria-pressed', 'true');
   await WaitingForMap(page);
