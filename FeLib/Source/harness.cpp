@@ -773,7 +773,8 @@ void harness::Shutdown()
     std::cout << "harness: draw list " << drawlist::Recorded
               << " commands over " << drawlist::Renders << " map renders, peak "
               << drawlist::Peak << ", " << drawlist::Composites
-              << " character composites, " << drawlist::Barriers
+              << " character composites (" << drawlist::InPlaceComposites
+              << " in place), " << drawlist::Barriers
               << " read barriers, " << drawlist::Aliases << " alias barriers"
               << std::endl;
 

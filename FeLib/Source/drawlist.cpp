@@ -26,6 +26,7 @@ ulong drawlist::Recorded = 0;
 ulong drawlist::Renders = 0;
 ulong drawlist::Peak = 0;
 ulong drawlist::Composites = 0;
+ulong drawlist::InPlaceComposites = 0;
 ulong drawlist::Taken = 0;
 ulong drawlist::Sublists = 0;
 const bitmap* (*drawlist::Stabilise)(const bitmap*) = 0;
@@ -303,7 +304,16 @@ void drawlist::Flush()
   Target = 0;
 
   for(size_t c = 0; c < Commands.size(); ++c)
+  {
+    if(Commands[c].CompositeSeed)
+      if(const size_t Stamp = composite::ReplayInPlace(c, Suspended))
+      {
+        c = Stamp;
+        continue;
+      }
+
     Replay(Commands[c]);
+  }
 
   Target = Suspended;
   Commands.clear();
@@ -348,6 +358,8 @@ void drawlist::Record(op Op, const bitmap* Source, cblitdata& Data)
   C.Source = Taking ? Stabilise(Source) : Source;
   C.Data = Data;
   C.Op = Op;
+  C.CompositeSeed = !Taking && Scratch && Source == Target && Data.Bitmap == Scratch
+    && Op == OP_NORMAL_BLIT;
   Commands.push_back(C);
 
   if(Taking)
@@ -554,6 +566,75 @@ drawlist::composite::composite(bitmap* Buffer, const bitmap* Into)
     Scratch = Buffer;
     ++Composites;
   }
+}
+
+size_t drawlist::composite::ReplayInPlace(size_t First, bitmap* Dest)
+{
+  const auto Fits = [](v2 Pos, v2 Size, v2 Outer)
+  {
+    return Size.X > 0 && Size.Y > 0 && Pos.X >= 0 && Pos.Y >= 0
+      && Pos.X <= Outer.X - Size.X && Pos.Y <= Outer.Y - Size.Y;
+  };
+  const blitdata& Seed = Commands[First].Data;
+  bitmap* Tile = Seed.Bitmap;
+  const v2 Zero(0, 0), Size = Tile->GetSize(), Pos = Seed.Src;
+  if(Tile == Dest || !Tile->GetPriorityMap() || Seed.Dest != Zero || Seed.Border != Size
+     || Seed.Flags != 0 || !Fits(Pos, Size, Dest->GetSize()))
+    return 0;
+
+  size_t Stamp = First + 1;
+  for(; Stamp < Commands.size(); ++Stamp)
+  {
+    const command& C = Commands[Stamp];
+    if(C.Op == OP_FAST_BLIT_POS && C.Source == Tile && C.Data.Bitmap == Dest && C.Data.Dest == Pos)
+      break;
+
+    if(C.Data.Bitmap != Tile || C.Source == Dest || C.Source == Tile)
+      return 0;
+
+    // Only row-based RGB operations and the tile's separate priority plane.
+    switch(C.Op)
+    {
+     case OP_FILL_PRIORITY:
+      break;
+     case OP_MASKED_PRIORITY_BLIT:
+     case OP_ALPHA_PRIORITY_BLIT:
+     case OP_ALPHA_LUMINANCE_BLIT:
+      if(!Fits(C.Data.Dest, C.Data.Border, Size))
+        return 0;
+      break;
+     case OP_ALPHA_PUT_PIXEL:
+      if(!Tile->IsValidPos(C.Data.Dest))
+        return 0;
+      break;
+     default:
+      return 0;
+    }
+  }
+
+  // A barrier can leave the seed and stamp in different flushes.
+  if(Stamp == Commands.size())
+    return 0;
+
+  static std::vector<packcol16*> Rows;
+  Rows.resize(Size.Y);
+  for(int y = 0; y < Size.Y; ++y)
+    Rows[y] = Dest->Image[Pos.Y + y] + Pos.X;
+
+  struct restoreimage
+  {
+    packcol16**& Image;
+    packcol16** Original;
+    ~restoreimage() { Image = Original; }
+  } Restore{Tile->Image, Tile->Image};
+  Tile->Image = Rows.data();
+
+  for(size_t c = First + 1; c < Stamp; ++c)
+    Replay(Commands[c]);
+
+  mapview::Cover(Dest, Pos.X, Pos.Y, Size.X, Size.Y);
+  ++InPlaceComposites;
+  return Stamp;
 }
 
 drawlist::sublist::sublist(bitmap* Bitmap, const bitmap* (*Stabiliser)(const bitmap*))

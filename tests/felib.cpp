@@ -1,9 +1,73 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
+#include "drawlist.h"
 #include "femath.h"
 #include "festring.h"
 #include "whandler.h"
+
+TEST_CASE("complete character composites borrow only destination RGB rows")
+{
+  const v2 TileSize(3, 2), MapSize(7, 5), Pos(4, 3);
+  bitmap Part(TileSize, TRANSPARENT_COLOR);
+  Part.InitPriorityMap(0);
+  Part.PowerPutPixel(0, 0, RED, 128, 0x22);
+  Part.PowerPutPixel(1, 0, GREEN, 128, 0x22);
+  Part.PowerPutPixel(0, 1, BLUE, 128, 0x22);
+
+  bitmap Covered(TileSize, TRANSPARENT_COLOR);
+  Covered.InitPriorityMap(0);
+  Covered.PowerPutPixel(0, 0, WHITE, 255, 0x33);
+
+  auto Paint = [&](bitmap& Map, bitmap& Tile, bool Captured, bool Split)
+  {
+    drawlist::composite Composite(&Tile, &Map);
+    blitdata B = DEFAULT_BLITDATA;
+    B.Bitmap = &Tile;
+    B.Src = Pos;
+    B.Border = TileSize;
+    if(Captured)
+      Map.Fill(Pos, TileSize, BLUE);
+    Map.NormalBlit(B);
+    Tile.FillPriority(0);
+    B.Src = v2(0, 0);
+    B.Luminance = NORMAL_LUMINANCE;
+    Covered.MaskedPriorityBlit(B);
+    if(Split)
+      drawlist::Flush();
+    Part.AlphaPriorityBlit(B);
+    Tile.AlphaPutPixel(1, 0, WHITE, NORMAL_LUMINANCE, 128);
+    Tile.FastBlit(&Map, Pos);
+  };
+
+  bitmap Expected(MapSize, RED), Copied(TileSize, GREEN);
+  Copied.InitPriorityMap(0xFF);
+  Expected.Fill(Pos, TileSize, BLUE);
+  Paint(Expected, Copied, false, false);
+  CHECK(Expected.GetPixel(Pos) == WHITE);
+  CHECK(Expected.GetPixel(Pos + v2(1, 0)) != BLUE);
+  CHECK(Expected.GetPixel(Pos + v2(2, 1)) == BLUE);
+
+  for(bool Split : {false, true})
+  {
+    CAPTURE(Split);
+    bitmap Map(MapSize, RED), Scratch(TileSize, GREEN);
+    Scratch.InitPriorityMap(0xFF);
+    {
+      drawlist::capture Capture(&Map);
+      Paint(Map, Scratch, true, Split);
+    }
+    for(int y = 0; y < MapSize.Y; ++y)
+      for(int x = 0; x < MapSize.X; ++x)
+        CHECK(Map.GetPixel(x, y) == Expected.GetPixel(x, y));
+    for(int y = 0; y < TileSize.Y; ++y)
+      for(int x = 0; x < TileSize.X; ++x)
+      {
+        CHECK(Scratch.GetPixel(x, y) == (Split ? Copied.GetPixel(x, y) : GREEN));
+        CHECK(Scratch.GetPriorityMap()[y][x] == Copied.GetPriorityMap()[y][x]);
+      }
+  }
+}
 
 TEST_CASE("replay animation time advances only when the draw tick advances")
 {
