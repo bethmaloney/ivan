@@ -4255,6 +4255,13 @@ differed despite matching underlying pixels and identical rectangles. Layer
 promotion did not change that sampling. Both routes keep hard-edged pixel
 scaling and the same pointer rectangle.
 
+Capture inside each presenter, not after a replay exits: Chromium has already
+discarded SDL's WebGL drawing buffer by that point. With the map context
+refused in the page arm, three canvas captures apiece were pixel-identical to
+the SDL route on `pointer/map-and-menu`, `effects/beams`, and DPR 2
+`combat-animation` with dungeon scale 2 and xBRZ. All four game, state,
+draw, and software frame traces matched on each pair.
+
 Three paired runs of `autoplay-200` with visual seed 6818, Chromium/ANGLE
 SwiftShader and DPR 1 each submitted 480 frames and matched the state trace.
 The WebGL arms both showed 269 map overlays; on the new presenter SDL's swap

@@ -92,8 +92,9 @@ not round identically to SDL's GL sampler.
 An accepted page frame skips SDL texture lock/update, clear, copy and swap.
 Map-module failure or loss only removes the separate map canvas; the entire
 current software frame is already underneath. If Canvas 2D itself cannot paint,
-the program still tries the SDL presenter. The SDL base remains the layout and
-input canvas even when covered by the two pointer-transparent layers. It
+the program still tries the SDL presenter. Loss or restoration of the 2D context
+also queues a resubmit so that recovery does not wait for game input. The SDL
+base remains the layout and input canvas even when covered by the two pointer-transparent layers. It
 still owns browser window setup, display sizing/fullscreen, the SDL renderer
 and streaming texture; SDL event/timing and xBRZ surfaces are also still
 linked. Nothing changes in the native or Node/WASM presentation.

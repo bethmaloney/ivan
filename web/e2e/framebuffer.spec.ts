@@ -215,6 +215,25 @@ for(const DPR of [1, 2]) {
   });
 }
 
+test('an idle Canvas 2D context loss and restoration both resubmit the menu', async ({ page }) => {
+  await Setup(page);
+  await page.setViewportSize(Viewport);
+  await Boot(page, Query);
+  await MainMenu(page);
+  await WithPresenter(page, 'page');
+  const Surface = page.locator('#software-canvas');
+  const PageBefore = (await FrameStats(page)).pagePresents;
+
+  await Surface.dispatchEvent('contextlost');
+  await expect.poll(() => FrameStats(page)).toMatchObject({ route: 'sdl', sdlPresents: 1 });
+  await expect(Surface).toBeHidden();
+
+  await Surface.dispatchEvent('contextrestored');
+  await expect.poll(async () => (await FrameStats(page)).route).toBe('page');
+  await expect(Surface).toBeVisible();
+  expect((await FrameStats(page)).pagePresents).toBeGreaterThan(PageBefore);
+});
+
 test('losing the map context keeps the page-owned frame and accepts input', async ({ page }, Info) => {
   await Setup(page);
   await page.setViewportSize(Viewport);

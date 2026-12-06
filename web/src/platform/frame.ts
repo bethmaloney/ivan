@@ -28,6 +28,15 @@ export function Install() {
   let Image: ImageData | undefined;
   let Bytes: Uint32Array | undefined;
 
+  Canvas.addEventListener('contextlost', () => {
+    Failed = true;
+  });
+  Canvas.addEventListener('contextrestored', () => {
+    Failed = false;
+    if(Route === 'page')
+      Route = null;
+  });
+
   return {
     enable(Choice: boolean): void {
       Enabled = Choice;
@@ -62,7 +71,7 @@ export function Install() {
           Context.putImageData(Image, 0, 0);
         } else {
           Staging ??= document.createElement('canvas').getContext('2d', { alpha: false });
-          if(!Staging)
+          if(!Staging || Staging.isContextLost?.())
             throw Error('Canvas 2D scaling is unavailable');
           if(Staging.canvas.width !== W)
             Staging.canvas.width = W;
@@ -89,7 +98,7 @@ export function Install() {
     },
 
     needsPresent(): boolean {
-      return (Enabled && !Failed) !== (Route === 'page');
+      return (Enabled && !Failed ? 'page' : 'sdl') !== Route;
     },
 
     sdlPresented(): void {
