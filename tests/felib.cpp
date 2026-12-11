@@ -1,6 +1,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
+#include "browsertime.h"
 #include "drawlist.h"
 #include "femath.h"
 #include "festring.h"
@@ -95,6 +96,18 @@ TEST_CASE("live animation time advances without a draw")
   CHECK(Now > Before);
   CHECK(Now <= SDL_GetTicks64());
   CHECK(globalwindowhandler::GetTick() == Tick);
+}
+
+TEST_CASE("browser millisecond deadlines and elapsed durations survive clock wrap")
+{
+  using namespace browsertime;
+  constexpr Stamp Start = 0xfffffff0;
+  CHECK(Elapsed(4, Start) == 20);
+  CHECK(Remaining(Start, 4) == 20);
+  CHECK(Remaining(4, 4) == 0);
+  CHECK(Remaining(5, 4) == 0);
+  CHECK(Remaining(4, Start) == 0);
+  CHECK(Remaining(0, 0x80000000) == 0);
 }
 
 TEST_CASE("femath::Clip preserves alignment and rejects non-overlap")

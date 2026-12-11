@@ -1,8 +1,9 @@
 # Browser SDL dependency audit
 
 The browser display is not an SDL-free build. Canvas 2D now presents in both
-[map modes](webgl-map-switch.md), without creating SDL display objects. Surface
-and timing dependencies remain. This audit counts dependencies of the packaged
+[map modes](webgl-map-switch.md), without creating SDL display objects. SDL
+surface dependencies remain, but the game no longer calls SDL timing functions.
+This audit counts dependencies of the packaged
 browser target, not the native or Node/WASM references.
 
 ## Reproduce
@@ -135,6 +136,28 @@ The DPR 2 xBRZ run still recorded two SDL software surfaces after the menu.
 Chromium context acquisition separately saw only the page's 2D canvas
 (plus its high-DPI staging canvas) and, when enabled and drawing a map, the
 map's own WebGL2 context. Neither browser mode exercised a hidden SDL swap.
+
+## After migrating the game clock and waits
+
+An emsdk 6.0.6 Release build before (`8abe314`) and after the timing migration,
+with the same audit flags:
+
+| Evidence | `8abe314` | Browser clock and yields |
+| --- | ---: | ---: |
+| Application objects inspected | 80 | 80 |
+| Undefined `SDL_*` names | 9 | 6 |
+| Direct timing names | 3 | 0 |
+| SDL header paths (objects) | 51 (35) | 51 (35) |
+| SDL `CODE` contributions (members) | 87 (20) | 85 (19) |
+
+Both `SDL_GetTicks` and `SDL_GetTicks64` are absent from the new linker map.
+`SDL_Delay` has no application reference, but is still in the pre-optimization
+map through the SDL spinlock contention fallback (`SDL_AtomicLock`). In the
+optimized Wasm that fallback is inlined; absence of an `SDL_Delay` name there
+does not mean the fallback code is gone. It is not the game's delay or its
+present yield. `-sUSE_SDL=2` and `libSDL2.a` remain for `SDL_AllocFormat`,
+`SDL_CreateRGBSurface`, `SDL_FreeSurface`, `SDL_GetRGBA`, `SDL_MapRGBA` and
+`SDL_GetError`. The display and input/controller groups remain empty.
 
 ## Accepting an eventual SDL-free browser build
 

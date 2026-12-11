@@ -1237,9 +1237,7 @@ void bitmap::FadeToScreen(bitmapeditor BitmapEditor)
       BitmapEditor(this, true);
 
     SimpleAlphaBlit(DOUBLE_BUFFER, c * 50, 0);
-    graphics::BlitDBToScreen();
-
-    globalwindowhandler::WaitUntil(StartTime + 50);
+    graphics::BlitDBToScreenUntil(StartTime + 50);
   }
 
   DOUBLE_BUFFER->ClearToColor(0);

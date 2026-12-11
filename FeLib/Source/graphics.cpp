@@ -637,6 +637,35 @@ int graphics::GetTotSRegions(){
 
 void graphics::BlitDBToScreen()
 {
+  PresentFrame();
+#ifdef IVAN_WASM_BROWSER
+  if(!harness::IsHeadless())
+    emscripten_sleep(0);
+#endif
+}
+
+void graphics::BlitDBToScreenUntil(ulong Deadline)
+{
+  PresentFrame();
+#ifdef IVAN_WASM_BROWSER
+  const auto Delay = browsertime::Remaining(globalwindowhandler::GetClock(), Deadline);
+  if(Delay || !harness::IsHeadless())
+    emscripten_sleep(Delay);
+#else
+  globalwindowhandler::WaitUntil(Deadline);
+#endif
+}
+
+#ifdef IVAN_WASM_BROWSER
+void graphics::BlitDBToScreenFor(unsigned Milliseconds)
+{
+  PresentFrame();
+  emscripten_sleep(Milliseconds);
+}
+#endif
+
+void graphics::PresentFrame()
+{
 #ifdef IVAN_WASM_BROWSER
   const bool Profile = !harness::IsHeadless() && mapview::Profile();
   const double FrameStart = Profile ? emscripten_get_now() : 0;
@@ -666,7 +695,6 @@ void graphics::BlitDBToScreen()
   mapview::Present(Prepared == DoubleBuffer && Scale == 1,
                    Painted ? End - BaseStart : -1, End - FrameStart,
                    Profile ? drawlist::Renders : 0);
-  emscripten_sleep(0);
 #else
   PresentSDL(SrcPtr);
 #endif

@@ -1199,10 +1199,7 @@ void lsquare::DrawParticles(long Color, truth DrawHere)
   Flags |= STRONG_NEW_DRAW_REQUEST; // Clean the pixels from the screen afterwards
 
   if(DrawHere)
-  {
-    graphics::BlitDBToScreen();
-    globalwindowhandler::WaitUntil(StartTime + 20);
-  }
+    graphics::BlitDBToScreenUntil(StartTime + 20);
 }
 
 truth lsquare::DipInto(item* Thingy, character* Dipper)
@@ -1481,10 +1478,7 @@ v2 lsquare::DrawLightning(v2 StartPos, long Color, int Direction, truth DrawHere
   Flags |= STRONG_NEW_DRAW_REQUEST;
 
   if(DrawHere)
-  {
-    graphics::BlitDBToScreen();
-    globalwindowhandler::WaitUntil(StartTime + 20);
-  }
+    graphics::BlitDBToScreenUntil(StartTime + 20);
 
   return StartPos;
 }

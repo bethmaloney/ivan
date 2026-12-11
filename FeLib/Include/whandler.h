@@ -21,6 +21,9 @@
 #include "felibdef.h"
 #include "festring.h"
 #include "harness.h"
+#ifdef IVAN_WASM_BROWSER
+#include "browsertime.h"
+#endif
 
 #define GET_KEY globalwindowhandler::GetKey
 #define READ_KEY globalwindowhandler::ReadKey
@@ -77,7 +80,7 @@ class globalwindowhandler
   static void Init();
   static void SetQuitMessageHandler(truth (*What)()){ QuitMessageHandler = What; }
 #endif
-  static ulong ReadTick() { return SDL_GetTicks() / TickMilliseconds; }
+  static ulong ReadTick() { return GetClock() / TickMilliseconds; }
   static void SetFunctionKeyHandler(bool (*What)(SDL_Keycode)){ FunctionKeyHandler = What; }
   static void SetControlKeyHandler(bool (*What)(SDL_Keycode)){ ControlKeyHandler = What; }
 
@@ -95,7 +98,13 @@ class globalwindowhandler
   // Animation timers share the replay draw counter without quantizing live time.
   static Uint64 GetAnimationTime()
   {
-    return harness::IsReplaying() ? Uint64(Tick) * TickMilliseconds : SDL_GetTicks64();
+    if(harness::IsReplaying())
+      return Uint64(Tick) * TickMilliseconds;
+#ifdef IVAN_WASM_BROWSER
+    return browsertime::Now();
+#else
+    return SDL_GetTicks64();
+#endif
   }
 
   const static int iRestWaitKey;
@@ -111,7 +120,11 @@ class globalwindowhandler
 
   static ulong GetClock()
   {
+#ifdef IVAN_WASM_BROWSER
+    return static_cast<browsertime::Stamp>(browsertime::Now());
+#else
     return SDL_GetTicks();
+#endif
   }
 
   static void WaitUntil(ulong t);

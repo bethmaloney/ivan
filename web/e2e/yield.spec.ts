@@ -6,10 +6,16 @@ async function SpaceOnNextYield(page: Page, Screen: 'death' | 'rest'): Promise<v
   await page.evaluate(Screen => {
     const Input = globalThis.ivanInput;
     const Space = () => setTimeout(() => {
-      const Canvas = document.getElementById('canvas');
+      const Send = () => {
+        const Canvas = document.getElementById('canvas');
 
-      for(const Type of ['keydown', 'keyup'])
-        Canvas?.dispatchEvent(new KeyboardEvent(Type, { key: ' ', code: 'Space', bubbles: true }));
+        for(const Type of ['keydown', 'keyup'])
+          Canvas?.dispatchEvent(new KeyboardEvent(Type, { key: ' ', code: 'Space', bubbles: true }));
+      };
+      if(Screen === 'rest')
+        requestAnimationFrame(Send);
+      else
+        Send();
     }, 0);
 
     if(Screen === 'rest') {
@@ -52,7 +58,7 @@ test('a browser timer delivers input during the animated death screen', async ({
     .toContain('mainmenu.mid');
 });
 
-test('a browser timer delivers input before a multi-turn wait reaches its next prompt', async ({ page }) => {
+test('a browser timer and animation frame deliver input before a multi-turn wait reaches its next prompt', async ({ page }) => {
   await Boot(page, '?seed=999&text=/draw.log');
   await Press(page, [...Start, 'KeyH', 'Digit9', 'Digit9', 'Digit9', 'Digit9']);
 

@@ -91,7 +91,7 @@ map at every render of the four committed corpora, including the world map, and 
 WebGL2 against the C++ software double buffer (§10.8). Separately, WebGL is the default
 visible map layer on an interactive browser visit. Canvas 2D presents the complete
 software frame in either setting. The browser does not create an SDL window, renderer or
-texture; SDL surface and timing calls remain. The offscreen comparison and the existing frame
+texture; SDL surface calls remain. The offscreen comparison and the existing frame
 and draw goldens stay in force. See [renderer selection and oracle boundaries](docs/webgl-map-switch.md).
 
 **Phase D starts with the passive log, not the font renderer.** `msgsystem::Draw` takes the same
@@ -287,12 +287,20 @@ click on one of the two buttons hands focus back.
 | 2 | pointer on the page | implemented (§11.6) |
 | 3 | record the pointer and replay the first mouse corpus | implemented (§11.7) |
 | 4 | better mouse controls: hover to look, context actions; then squares instead of pixels (needs phase C) and DOM menus (phase E) | after 2 and 3 |
-| 5 | SDL out of browser input: a neutral key type for the `SDL_Keycode` leaks, `SDL_GetTicks`/`SDL_Delay` replaced | SDL init and event polling removed; types and timing remain |
+| 5 | SDL out of browser input: a neutral key type for the `SDL_Keycode` leaks, `SDL_GetTicks`/`SDL_Delay` replaced | SDL init, polling and timing calls removed; SDL types remain |
 
-One coupling with the graphics track, in either order: **input only arrives at a yield**, and two
-loops — the death screen's `while(!READ_KEY())` and a multi-turn action's `WAIT_FOR_KEY_DOWN` — rely
-on the explicit `emscripten_sleep(0)` at the browser's frame-present boundary. It applies equally
-to the page and SDL presenters.
+**Input only arrives at a yield.** The death screen's `while(!READ_KEY())` and a multi-turn action's
+`WAIT_FOR_KEY_DOWN` rely on the cooperative yield at the frame-present boundary. Plain presents
+request `emscripten_sleep(0)`. Paced presents can use the remaining hold as that same suspension;
+even a missed frame deadline still yields once. Static input waits and skipped idle frames must
+sleep on their own because they have no present. None of these paths waits for an animation frame.
+
+Browser elapsed time comes from `emscripten_get_now()` (`performance.now()`), in integer
+milliseconds since its first game-clock sample. Animation ages use the full 64-bit reading;
+frame pacing, key timeouts and 40 ms draw ticks keep the legacy low 32 bits. Short deadlines use
+unsigned subtraction across wrap. Replay animation still counts draws, and the native and
+Node/WASM clocks and waits still use SDL. Browser timers can resume late: a wait is a pacing
+request, not a wall-clock guarantee.
 
 ## Builds
 
@@ -375,9 +383,9 @@ must build even when the game build is broken. Same reason `tools/regexdiff/` is
   drawing the main menu with a bare `Aborted(undefined)`. It is a compile *and* link flag, globally —
   the compile half emits the landing pads, so a TU built without it cannot catch what another one
   throws.
-- **`WASM_ASYNCIFY`** (ON) — for the blocking `SDL_WaitEvent` in `GetKey`. A replay does reach it:
-  `iosystem::Menu` and `bitmap::FadeToScreen` call `WaitUntil`, which is `SDL_Delay`, so a replay
-  unwinds and rewinds through the menu fade on every run. Leave it on.
+- **`WASM_ASYNCIFY`** (ON) — browser input waits, modal waits and presents suspend the C++ stack
+  while the page runs. Node/WASM keeps the SDL path: even though replay skips live input, its
+  paced menu fades still reach `SDL_Delay`. Leave it on.
 - **`WASM_NODERAWFS`** (ON for node, forced off for the browser) — it binds to node's `fs` module. In
   a browser that is a missing filesystem, not a degraded one, so setting both it and `WASM_BROWSER`
   is a hard error rather than a link that half works.

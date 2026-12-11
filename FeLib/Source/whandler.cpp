@@ -248,9 +248,9 @@ void globalwindowhandler::SetAddFrameSkip(int i){
 
 /**
  *  to let user input be more responsive as full dungeon xBRZ may be too heavy
- *  return SDL delay in ms
+ *  return delay in ms
  */
-int FrameSkipOrDraw(){ //TODO could this be simplified?
+int FrameSkipOrDraw(bool& Presented){ //TODO could this be simplified?
   bool bWaitAKeyPress=false;
   bool bDoAutoFrameSkip=false;
   bool bDrawFrame=false;
@@ -305,6 +305,7 @@ int FrameSkipOrDraw(){ //TODO could this be simplified?
   if(bDrawFrame){
     tpBefore = std::chrono::high_resolution_clock::now();
     graphics::BlitDBToScreen();
+    Presented = true;
     delay = std::chrono::high_resolution_clock::now() - tpBefore;
     dLastFrameTimeMS = delay.count();
 
@@ -328,7 +329,11 @@ const int globalwindowhandler::iRestWaitKey = '.';
 
 int iTimeoutDelay=0; // must init with 0
 int iTimeoutDefaultKey = globalwindowhandler::iRestWaitKey;
+#ifdef IVAN_WASM_BROWSER
+browsertime::Stamp keyTimeoutRequestedAt;
+#else
 long keyTimeoutRequestedAt;
+#endif
 /**
  * This is intended to remain active ONLY until the user hits any key.
  * iTimeoutMillis can be 0 or >=10
@@ -350,9 +355,13 @@ void globalwindowhandler::CheckKeyTimeout()
 {
   if(iTimeoutDelay>0){ // timeout mode is enalbed
     if(!KeyBuffer.empty()){ DBG2(KeyBuffer.size(),KeyBuffer[0]); // user pressed some key
-      keyTimeoutRequestedAt=SDL_GetTicks(); // resets reference time to wait from
+      keyTimeoutRequestedAt=GetClock(); // resets reference time to wait from
     }else{ DBG2(keyTimeoutRequestedAt,iTimeoutDelay);
+#ifdef IVAN_WASM_BROWSER
+      if(browsertime::Elapsed(GetClock(), keyTimeoutRequestedAt) > static_cast<unsigned>(iTimeoutDelay))
+#else
       if( SDL_GetTicks() > (keyTimeoutRequestedAt+iTimeoutDelay) ) //wait for the timeout to...
+#endif
         KeyBuffer.push_back(iTimeoutDefaultKey); //...simulate the keypress
     }
   }
@@ -414,8 +423,8 @@ void globalwindowhandler::DiscardBufferedInput()
 int globalwindowhandler::GetKey(truth EmptyBuffer)
 {
   /* Deliberately above everything else in this function: the buffer drain, the
-     key timeout reference time, the window focus test, SDL_Delay and
-     SDL_WaitEvent. So a replay never blocks, never depends on focus and runs
+     key timeout reference time, the window focus test and input waits.
+     So a replay never blocks, never depends on focus and runs
      under SDL_VIDEODRIVER=dummy. It also means the stand-by animation below
      never runs, so BlitDBToScreen is called only from game code and the frame
      trace of two replays of the same recording can be compared. */
@@ -430,7 +439,7 @@ int globalwindowhandler::GetKey(truth EmptyBuffer)
     MouseBuffer = {};
   }
 
-  keyTimeoutRequestedAt=SDL_GetTicks();
+  keyTimeoutRequestedAt=GetClock();
   int iDelayMS=iDefaultDelayMS;
   for(;;){
     CheckKeyTimeout();
@@ -484,6 +493,7 @@ int globalwindowhandler::GetKey(truth EmptyBuffer)
       {
         if(bPlay)
         {
+          bool Presented = false;
           static ulong LastTick = 0;
           UpdateTick();
 
@@ -501,32 +511,39 @@ int globalwindowhandler::GetKey(truth EmptyBuffer)
              */
             ShowFPS();
             if(!bAllowFrameSkip){
-              if(Draw)
+              if(Draw){
                 graphics::BlitDBToScreen();
+                Presented = true;
+              }
 
               iDelayMS=iDefaultDelayMS;
             }else{
-              iDelayMS = FrameSkipOrDraw();
+              iDelayMS = FrameSkipOrDraw(Presented);
             }
 
           }
 
+#ifdef IVAN_WASM_BROWSER
+          if(!Presented)
+            emscripten_sleep(iDelayMS);
+#else
           SDL_Delay(iDelayMS);
+#endif
         }
         else
         {
+#ifdef IVAN_WASM_BROWSER
+          emscripten_sleep(1000/30);
+#else
           if(bHasFocus){
             iDelayMS=1000/30; //30 FPS on main menu just to not use too much CPU there. If one day it is animated, lower this properly.
             SDL_Delay(iDelayMS);
           }else{
-#ifdef IVAN_WASM_BROWSER
-            SDL_Delay(1000/30);
-#else
             SDL_Event Event;
             SDL_WaitEvent(&Event);DBGLN;
             ProcessMessage(&Event);DBGLN;
-#endif
           }
+#endif
         }
       }
     }
@@ -1076,6 +1093,11 @@ festring globalwindowhandler::ScrshotNameHandler()
 
 void globalwindowhandler::WaitUntil(ulong t)
 {
+#ifdef IVAN_WASM_BROWSER
+  if(const auto Delay = browsertime::Remaining(GetClock(), t))
+    emscripten_sleep(Delay);
+#else
   ulong current = GetClock();
   if(current < t) SDL_Delay(t - current);
+#endif
 }

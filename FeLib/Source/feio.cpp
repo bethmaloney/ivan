@@ -333,8 +333,7 @@ int iosystem::Menu(std::vector<bitmap*> vBackGround, v2 Pos,
                             0 };
       Backup.LuminanceMaskedBlit(BlitData);
       Buffer.SimpleAlphaBlit(DOUBLE_BUFFER, c++ * 50, 0);
-      graphics::BlitDBToScreen();
-      globalwindowhandler::WaitUntil(StartTime + 50);
+      graphics::BlitDBToScreenUntil(StartTime + 50);
       k = READ_KEY();
     }
     else

@@ -44,6 +44,10 @@ class graphics
   static void Stretch(bool, bitmap*, blitdata&, bool);
   static void DrawRectangleOutlineAround(bitmap* bmpAt, v2 v2TopLeft, v2 v2Border, col16 color, bool wide);
   static void BlitDBToScreen();
+  static void BlitDBToScreenUntil(ulong Deadline);
+#ifdef IVAN_WASM_BROWSER
+  static void BlitDBToScreenFor(unsigned Milliseconds);
+#endif
 
   static void DrawAboveAll(bitmap* bmpBuffer);
   static void AddDrawAboveAll(drawabove da, int iPriority, const char* desc);
@@ -85,6 +89,7 @@ class graphics
 #endif
 
  private:
+  static void PresentFrame();
 #ifndef IVAN_WASM_BROWSER
   static void PresentSDL(const packcol16*);
   static SDL_Window* Window;

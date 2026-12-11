@@ -13,6 +13,9 @@
 /* Compiled through itemset.cpp */
 
 #include "dbgmsgproj.h"
+#ifdef IVAN_WASM_BROWSER
+#include "graphics.h"
+#endif
 
 cchar* ToHitValueDescription[] =
 {
@@ -204,6 +207,17 @@ void item::Fly(character* Thrower, int Direction, int Force, bool bTryStartThrow
       LandingSquare=JustHit;
       Draw = game::OnScreen(JustHit->GetPos()) && JustHit->CanBeSeenByPlayer();
 
+#ifdef IVAN_WASM_BROWSER
+      const auto Deadline = StartTime + static_cast<ulong>(fFlyDelay * 1000);
+      // A collision can end the flight or draw its own effect, so present before resolving it.
+      const bool PacePresent = Draw && !JustHit->GetCharacter();
+      if(PacePresent)
+      {
+        game::DrawEverythingNoBlit();
+        graphics::BlitDBToScreenUntil(Deadline);
+      }
+      else
+#endif
       if(Draw)
         game::DrawEverything();
 
@@ -220,7 +234,11 @@ void item::Fly(character* Thrower, int Direction, int Force, bool bTryStartThrow
           break;
       }
 
+#ifdef IVAN_WASM_BROWSER
+      if(Draw && !PacePresent) globalwindowhandler::WaitUntil(Deadline);
+#else
       if(Draw) globalwindowhandler::WaitUntil(StartTime + fFlyDelay * 1000);
+#endif
 
       if(ivanconfig::GetRotateTimesPerSquare()>0 && iRotateFlyingThrownStep!=0){
         if(iRotateTimes==1){
