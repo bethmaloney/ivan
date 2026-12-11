@@ -186,7 +186,7 @@ test('a key interrupts a multi-turn action', async ({ page }) => {
 
   await StartRest(page);
 
-  await expect.poll(() => Drew(page, 'Continue resting?')).toBe(true);
+  await expect(page.getByRole('dialog', { name: /Continue resting\?/ })).toBeVisible();
   const Alone = await Tick(page);
 
   const Began = await StartRest(page);

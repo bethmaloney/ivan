@@ -353,6 +353,26 @@ button:hover {
 .game-modal header button::before { content: '[Esc] '; color: #525252; }
 .game-modal button:hover { color: #fff; }
 .game-modal :focus-visible { outline: 1px solid #949494; outline-offset: 1px; }
+.game-modal[data-screen="confirmation"] h2 { white-space: pre-line; overflow-wrap: anywhere; }
+.game-modal[data-screen="confirmation"] h2:focus { outline: none; }
+.confirmation-details, .confirmation-actions, .confirmation-hint { margin: 0 calc(13 * var(--u)); }
+.confirmation-details {
+  padding-block: .35em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.confirmation-details ul { margin: 0; padding-inline-start: 1.5em; }
+.confirmation-actions { display: flex; gap: .6em; }
+.game-modal .confirmation-actions button {
+  min-width: 4em;
+  min-height: 44px;
+  padding-inline: .65em;
+  border: 1px solid #525252;
+  color: #fff;
+}
+.game-modal .confirmation-actions button:hover { background: #242424; }
+.confirmation-hint { color: #aaa; }
 .game-modal-body { min-height: 0; flex: 1; margin-top: .35em; gap: .2em; }
 .game-modal input {
   align-self: start;

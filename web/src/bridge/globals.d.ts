@@ -198,12 +198,12 @@ interface IvanPlayerHUD {
   hide(): void;
 }
 
-type IvanModalResult = 'dismissed' | ((
+type IvanModalResult = 'dismissed' | { kind: 'confirmed'; answer: boolean } | ((
   { kind: 'dismissed' | 'finished'; entry?: never } | { kind: 'selected'; entry: number }
 ) & { focus: number; filter: string });
 
 interface IvanModal {
-  open(screen: 'message-history' | 'plain-list' | 'high-score-notice' | 'story-page' | 'main-menu',
+  open(screen: 'message-history' | 'plain-list' | 'high-score-notice' | 'story-page' | 'main-menu' | 'confirmation',
     snapshot: string): boolean;
   takeResult(): IvanModalResult | { kind: 'focused'; focus: number } | undefined;
 }

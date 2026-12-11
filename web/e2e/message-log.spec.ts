@@ -67,22 +67,25 @@ test('the passive log wraps, folds repeats, fades old rows, and scrolls eight ro
   await expect(Last).toContainText('World seed not currently available.');
 });
 
-test('legacy menu and prompt cover the DOM log until play resumes', async ({ page }) => {
+test('software inventory covers the DOM log; the DOM confirmation leaves it in place', async ({ page }) => {
   await Boot(page, Query);
   await Press(page, Start);
   const Log = page.getByRole('log', { includeHidden: true });
   const Last = Log.locator('.message-row').last();
   await expect(Last).toContainText('There is a granite stairway upwards here.');
 
-  for(const [Open, Text, Close] of [
-    ['KeyI', 'Your inventory (total weight:', 'Escape'],
-    ['Shift+KeyQ', 'Really quit? [y/N]', 'KeyN']
-  ] as const) {
-    await Press(page, [Open]);
-    await expect.poll(() => Drew(page, Text)).toBe(true);
-    await expect(Log).toBeHidden();
-    await expect(Log.locator('.message-row')).toHaveCount(0);
-    await Press(page, [Close]);
-    await expect(Last).toContainText('There is a granite stairway upwards here.');
-  }
+  await Press(page, ['KeyI']);
+  await expect.poll(() => Drew(page, 'Your inventory (total weight:')).toBe(true);
+  await expect(Log).toBeHidden();
+  await expect(Log.locator('.message-row')).toHaveCount(0);
+  await Press(page, ['Escape']);
+  await expect(Last).toContainText('There is a granite stairway upwards here.');
+
+  await Press(page, ['Shift+KeyQ']);
+  const Dialog = page.getByRole('dialog', { name: /Really quit\?/ });
+  await expect(Dialog).toBeVisible();
+  await expect(Last).toContainText('There is a granite stairway upwards here.');
+  await Dialog.getByRole('button', { name: 'No' }).click();
+  await expect(Dialog).toBeHidden();
+  await expect(Last).toContainText('There is a granite stairway upwards here.');
 });

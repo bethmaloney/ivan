@@ -1,5 +1,6 @@
 import { IsApplePlatform, Key, Translate } from '../input/keys.ts';
 import * as Query from '../platform/query.ts';
+import { Confirmation, type ConfirmationSnapshot } from './confirmation.ts';
 import { MainMenu } from './main-menu.ts';
 import { MessageHistory } from './message-history.ts';
 import * as MessageLog from './message-log.ts';
@@ -9,7 +10,7 @@ import { StoryPage, type StorySnapshot } from './story-page.ts';
 export interface ModalView {
   focus(): void;
   key(E: KeyboardEvent): boolean;
-  dismiss(): IvanModalResult;
+  dismiss(): IvanModalResult | undefined;
   middleClick?: boolean;
 }
 
@@ -22,7 +23,8 @@ export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => 
   const Title = document.getElementById('game-modal-title');
   const Body = document.getElementById('game-modal-body');
   const Canvas = document.getElementById('canvas');
-  if(!Dialog?.showModal || !Title || !Body || !Canvas)
+  const Close = Dialog?.querySelector<HTMLButtonElement>('header button');
+  if(!Dialog?.showModal || !Title || !Body || !Canvas || !Close)
     return;
 
   let View: ModalView | undefined;
@@ -30,7 +32,11 @@ export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => 
   let Result: IvanModalResult | undefined;
   let Layout: PlainListSnapshot['layout'] | undefined;
   const Finish = (Value: IvanModalResult) => { Result ??= Value; };
-  const Dismiss = () => { if(View) Finish(View.dismiss()); };
+  const Dismiss = () => {
+    const Value = View?.dismiss();
+    if(Value)
+      Finish(Value);
+  };
   const Place = () => {
     const { x, y, width, height } = Canvas.getBoundingClientRect();
     Dialog.style.cssText = `--frame-x:${x}px;--frame-y:${y}px;--frame-w:${width}px;--frame-h:${height}px`;
@@ -45,18 +51,22 @@ export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => 
     }
   };
 
-  Dialog.querySelector('button')?.addEventListener('click', Dismiss);
+  Close.addEventListener('click', Dismiss);
   Dialog.addEventListener('cancel', (E) => {
     E.preventDefault();
     Dismiss();
   });
   Dialog.addEventListener('keydown', (E) => {
-    if(E.isComposing || !View)
+    if(!View || (E.isComposing && Dialog.dataset.screen !== 'confirmation'))
       return;
     const Handled = View.key(E);
     if(!Handled && E.key === 'Escape')
       Dismiss();
     if(Handled || E.key === 'Escape')
+      E.preventDefault();
+  });
+  Dialog.addEventListener('keyup', (E) => {
+    if(Dialog.dataset.screen === 'confirmation' && E.key === ' ')
       E.preventDefault();
   });
   Dialog.addEventListener('auxclick', (E) => {
@@ -91,6 +101,12 @@ export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => 
       } else if(Screen === 'story-page') {
         Title.textContent = 'Story';
         View = StoryPage(Body, JSON.parse(Snapshot) as StorySnapshot, Finish);
+      } else if(Screen === 'confirmation') {
+        View = Confirmation(Title, Body, JSON.parse(Snapshot) as ConfirmationSnapshot, Finish);
+        Title.tabIndex = -1;
+        Title.autofocus = true;
+        Close.hidden = true;
+        Dialog.setAttribute('aria-describedby', 'confirmation-hint');
       } else if(Screen === 'high-score-notice') {
         Title.textContent = 'Highscores';
         const Text = document.createElement('p');
@@ -133,6 +149,8 @@ export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => 
         }
         return Taken;
       }
+      if(Dialog.dataset.screen === 'confirmation' && !Dialog.open)
+        Finish({ kind: 'confirmed', answer: false });
       if(!View || !Result)
         return;
 
@@ -143,6 +161,10 @@ export function Install(CaptureModalInput: () => void, ReleaseModalInput: () => 
       removeEventListener('resize', Place);
       Body.replaceChildren();
       delete Dialog.dataset.screen;
+      Dialog.removeAttribute('aria-describedby');
+      Title.removeAttribute('tabindex');
+      Title.autofocus = false;
+      Close.hidden = false;
       Canvas.focus({ preventScroll: true });
       ReleaseModalInput();
       return Taken;
