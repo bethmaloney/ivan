@@ -59,7 +59,7 @@ on seam 1. The browser build has never been compared against a golden and is not
 
 | Crossed into `web/` | Still C++ |
 |---|---|
-| sound effects (§9.7), music (§9.8), the harness (§9.6), saves (§9.10), keyboard and pointer (§11), visible map presentation (§10), passive message log, message history, ordinary text lists, stats and player-name text, main menu, opening story pages | map commands and SDL fallback, panel graphics, illustrated and specialized lists, prompts and other menus |
+| sound effects (§9.7), music (§9.8), the harness (§9.6), saves (§9.10), keyboard and pointer (§11), visible map presentation (§10), passive message log, message history, ordinary text lists, stats and player-name text, main menu, opening story pages, yes/no confirmations | map commands and SDL fallback, panel graphics, illustrated and specialized lists, typed prompts and other menus |
 
 `audio/` retains the playlist bridge to the page, not the native MIDI engine. `tools/web/` holds
 `shell.html`, the build tooling (`dist.py`, `serve.py`) and the landing page; **there is no
@@ -131,6 +131,27 @@ WASM pulls it through `takeResult()`; only that pull closes the dialog, clears t
 and restores canvas focus. Keys still held from the modal cannot repeat into gameplay. Future
 screens should return a typed cancellation or value (stable entry ID, validated string, etc.) and
 leave gameplay validation and side effects in C++, not pass UI keycodes back to the game.
+
+Yes/no prompts use a separate boolean result. The bridge records one equivalent legacy input
+(`y`/`n` or `1`/`2`) for live recordings; native, Node, browser replay and a missing page bridge
+still run the software controls. The prompt text is not a policy: `TruthQuestion` has 103
+No-default calls, two Yes-default calls (wishing and choosing the main material), and 17
+required-answer calls. Some display `[y/N]` even though they require an answer. No current caller
+passes the optional alternate Yes key; a caller that does keeps the software path.
+
+| Producer | Answer and cancellation |
+|---|---|
+| `TruthQuestion` with a default | `Y`/`N` in either case; other recognized game keys use the supplied default. Escape always declines, including on a Yes-default question. |
+| `TruthQuestion` requiring an answer | `Y`/`N` in either case, or activate a button. Enter on the question and Escape do not answer. |
+| `AlertConfirmMsg` in confirmation mode | Only lowercase `y` affirms by shortcut; other recognized game keys decline. The three callers are normal backup restore, wizard backup restore over a newer autosave, and loading despite save problems. In the two backup branches, No declines restoration but still continues the load. |
+| Binary `Yes / No` menus | `1`/`2`, or Up/Down then Enter; a fresh Enter starts with the legacy Yes default, and Escape does not select. This covers an incompatible save's Start new game, overwriting incompatible highscores, and quitting when saving is unavailable. |
+
+Focus starts on the question, not the affirmative button. Tab navigates to the details/buttons;
+the focused problem details keep their scrolling keys.
+Enter or Space on a focused button is an explicit answer. Repeats, outside/auxiliary clicks and
+blur don't answer. A forced close never affirms. C++ still decides whether to load, restore or
+replace a file. One-button notices, the three-choice save/quit menu, and typed prompts are out
+of scope.
 
 History snapshots are chronological `felist` rows, with timestamp/turn and RGB565 tone from the
 same producer as the log. IDs are indices into that immutable snapshot (not saved identifiers);

@@ -61,19 +61,24 @@ test('stats and name follow the canvas and leave covering screens alone', async 
   await expect(Stats).toContainText('Turn 2');
   await expect(Name).toContainText('the neutral human');
 
-  for(const [Open, Text, Close] of [
-    ['KeyI', 'Your inventory (total weight:', 'Escape'],
-    ['Shift+KeyQ', 'Really quit? [y/N]', 'KeyN']
-  ] as const) {
-    await Press(page, [Open]);
-    await expect.poll(() => Drew(page, Text)).toBe(true);
-    await expect(Name).toBeHidden();
-    await expect(Stats).toBeHidden();
-    await expect(Stats.locator('div')).toHaveCount(0);
-    await Press(page, [Close]);
-    await expect(Stats).toContainText('Turn 2');
-    await expect(Name).toContainText('the neutral human');
-  }
+  await Press(page, ['KeyI']);
+  await expect.poll(() => Drew(page, 'Your inventory (total weight:')).toBe(true);
+  await expect(Name).toBeHidden();
+  await expect(Stats).toBeHidden();
+  await expect(Stats.locator('div')).toHaveCount(0);
+  await Press(page, ['Escape']);
+  await expect(Stats).toContainText('Turn 2');
+  await expect(Name).toContainText('the neutral human');
+
+  await Press(page, ['Shift+KeyQ']);
+  const Confirmation = page.getByRole('dialog', { name: /Really quit\?/ });
+  await expect(Confirmation).toBeVisible();
+  await expect(Stats).toContainText('Turn 2');
+  await expect(Name).toContainText('the neutral human');
+  await Confirmation.getByRole('button', { name: 'No' }).click();
+  await expect(Confirmation).toBeHidden();
+  await expect(Stats).toContainText('Turn 2');
+  await expect(Name).toContainText('the neutral human');
 });
 
 test('stat changes keep their tones and a nonhuman uses its own first row', async ({ page }) => {

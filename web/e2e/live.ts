@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect } from './page.ts';
 
 export const Start = ['Enter', 'Enter', 'Enter', 'Enter', 'ArrowLeft', 'ArrowUp', 'Shift+Period'];
+const KeyModal = 'dialog[open]:is([data-screen="story-page"], [data-screen="confirmation"])';
 
 export function Recorded(Text: string): number[] {
   return [...Text.matchAll(/^K \d+ \d+ \d+ (\d+)/gm)].map((Line) => Number(Line[1]));
@@ -17,19 +18,18 @@ export async function Boot(page: Page, Query = ''): Promise<void> {
 }
 
 // GET_KEY(true) discards keys typed during the preceding fade.
-export async function WaitForPoll(page: Page, OrStory = false): Promise<void> {
+export async function WaitForPoll(page: Page, OrModal = false): Promise<void> {
   const Asked = await page.evaluate(() => globalThis.ivanInput.asked());
 
-  await expect.poll(() => page.evaluate(({ Asked, OrStory }) => globalThis.ivanInput.asked() > Asked
-    || (OrStory && !!document.querySelector('dialog[open][data-screen="story-page"]')),
-  { Asked, OrStory })).toBe(true);
+  await expect.poll(() => page.evaluate(({ Asked, Modal }) => globalThis.ivanInput.asked() > Asked
+    || (!!Modal && !!document.querySelector(Modal)), { Asked, Modal: OrModal ? KeyModal : '' })).toBe(true);
 }
 
 export async function Press(page: Page, Keys: string[]): Promise<void> {
   for(const Each of Keys) {
     const Before = (await Consumed(page)).length;
     await WaitForPoll(page, true);
-    if(await page.locator('dialog[open][data-screen="story-page"]').count())
+    if(await page.locator(KeyModal).count())
       await page.keyboard.press(Each);
     else
       await page.locator('#canvas').press(Each);

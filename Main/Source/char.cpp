@@ -2598,11 +2598,9 @@ void character::AddScoreEntry(cfestring& Description, double Multiplier, truth A
 
     if(!HScore.CheckVersion())
     {
-      if(game::Menu(std::vector<bitmap*>(), v2(RES.X >> 1, RES.Y >> 1),
-                    CONST_S("The highscore version doesn't match.\rDo you want to erase "
-                            "previous records and start a new file?\rNote, if you answer "
-                            "no, the score of your current game will be lost!\r"),
-                    CONST_S("Yes\rNo\r"), LIGHT_GRAY))
+      if(!game::ConfirmMenu(CONST_S("The highscore version doesn't match.\rDo you want to erase "
+                                    "previous records and start a new file?\rNote, if you answer "
+                                    "no, the score of your current game will be lost!\r")))
         return;
 
       HScore.Clear();

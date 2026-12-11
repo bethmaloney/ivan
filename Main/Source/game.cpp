@@ -75,6 +75,10 @@
 #include "wterra.h"
 #include "specialkeys.h"
 
+#ifdef IVAN_WASM_BROWSER
+#include "browsermodal.h"
+#endif
+
 #include "dbgmsgproj.h"
 #include "portmath.h"
 
@@ -1480,6 +1484,18 @@ truth game::TruthQuestion(cfestring& String, int DefaultAnswer, int OtherKeyForT
     DefaultAnswer = 'y';
   else if(DefaultAnswer != REQUIRES_ANSWER)
     ABORT("Illegal TruthQuestion DefaultAnswer send!");
+
+#ifdef IVAN_WASM_BROWSER
+  if(!OtherKeyForTrue)
+  {
+    using Mode = browsermodal::Confirmation;
+    const auto Policy = DefaultAnswer == 'n' ? Mode::DefaultNo
+                      : DefaultAnswer == 'y' ? Mode::DefaultYes : Mode::Required;
+    const auto Answer = browsermodal::Confirm(String, Policy);
+    if(Answer != browsermodal::Answer::Unavailable)
+      return Answer == browsermodal::Answer::Yes;
+  }
+#endif
 
   int FromKeyQuestion = KeyQuestion(String, DefaultAnswer, 8, 'y', 'Y', 'n', 'N', OtherKeyForTrue, KEY_CONTROLLER_A, KEY_CONTROLLER_B, KEY_CONTROLLER_Y);
   return FromKeyQuestion == 'y' || FromKeyQuestion == 'Y' || FromKeyQuestion == OtherKeyForTrue || FromKeyQuestion == KEY_CONTROLLER_A;
@@ -3788,9 +3804,9 @@ int game::Load(cfestring& saveName)
   }else{
     if(CurrentSavefileVersion != SAVE_FILE_VERSION)
     {
-      if(!iosystem::Menu(std::vector<bitmap*>(), v2(RES.X >> 1, RES.Y >> 1),
-                         CONST_S("Sorry, this save is incompatible with the new version.\rStart new game?\r"),
-                         CONST_S("Yes\rNo\r"), LIGHT_GRAY))
+      if(iosystem::ConfirmMenu(v2(RES.X >> 1, RES.Y >> 1),
+                              CONST_S("Sorry, this save is incompatible with the new version.\rStart new game?\r"),
+                              LIGHT_GRAY))
         return NEW_GAME;
       else
         return BACK;
@@ -4327,9 +4343,7 @@ truth game::HandleQuitMessage()
       }
     }
     else
-      if(!Menu(std::vector<bitmap*>(), v2(RES.X >> 1, RES.Y >> 1),
-               CONST_S("You can't save at this point. Are you sure you still want to do this?\r"),
-               CONST_S("Yes\rNo\r"), LIGHT_GRAY)){
+      if(ConfirmMenu(CONST_S("You can't save at this point. Are you sure you still want to do this?\r"))){
         RemoveSaves(); //will remove the real saves too
         RemoveSaves(true,true); //will remove only the backups now
       }
@@ -5061,6 +5075,15 @@ int game::Menu(std::vector<bitmap*> vBackGround, v2 Pos, cfestring& Topic, cfest
                               ivanconfig::GetExtraMenuGraphics());
   globalwindowhandler::EnableControlLoops();
   return Return;
+}
+
+truth game::ConfirmMenu(cfestring& Topic)
+{
+  globalwindowhandler::DisableControlLoops();
+  truth Answer = iosystem::ConfirmMenu(v2(RES.X >> 1, RES.Y >> 1), Topic, LIGHT_GRAY,
+                                      ivanconfig::GetExtraMenuGraphics());
+  globalwindowhandler::EnableControlLoops();
+  return Answer;
 }
 
 void game::InitDangerMap()

@@ -60,5 +60,5 @@ test('a browser timer delivers input before a multi-turn wait reaches its next p
   await Press(page, ['Enter']);
 
   await expect.poll(() => Drew(page, 'You stop resting.')).toBe(true);
-  expect(await Drew(page, 'Continue resting?')).toBe(false);
+  await expect(page.getByRole('dialog', { name: /Continue resting\?/ })).toBeHidden();
 });

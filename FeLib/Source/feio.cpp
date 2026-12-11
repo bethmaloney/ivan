@@ -394,6 +394,17 @@ int iosystem::Menu(std::vector<bitmap*> vBackGround, v2 Pos,
   return iSelected;
 }
 
+truth iosystem::ConfirmMenu(v2 Pos, cfestring& Topic, col16 Color, truth ExtraMenuGraphics)
+{
+#ifdef IVAN_WASM_BROWSER
+  const auto Answer = browsermodal::Confirm(Topic, browsermodal::Confirmation::Menu);
+  if(Answer != browsermodal::Answer::Unavailable)
+    return Answer == browsermodal::Answer::Yes;
+#endif
+  return !Menu({nullptr}, Pos, Topic, CONST_S("Yes\rNo\r"), Color,
+               CONST_S(""), CONST_S(""), ExtraMenuGraphics);
+}
+
 /**
  * this prevents all possibly troublesome characters in all OSs
  */
@@ -1038,6 +1049,15 @@ void iosystem::AlertConfirmMsgDraw(bitmap* Buffer)
 }
 bool iosystem::AlertConfirmMsg(const char* cMsg,std::vector<festring> vfsCritMsgs,bool bConfirmMode)
 {
+#ifdef IVAN_WASM_BROWSER
+  if(bConfirmMode)
+  {
+    const auto Answer = browsermodal::Confirm(festring(cMsg), browsermodal::Confirmation::Recovery, vfsCritMsgs);
+    if(Answer != browsermodal::Answer::Unavailable)
+      return Answer == browsermodal::Answer::Yes;
+  }
+#endif
+
   messagecover Cover;
   static bool bDummyInit = [](){graphics::AddDrawAboveAll(&AlertConfirmMsgDraw,100100,"iosystem::AlertConfirmMsgDraw"); return true;}();
 

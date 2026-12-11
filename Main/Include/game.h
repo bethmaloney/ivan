@@ -317,6 +317,7 @@ class game
   static void SetIsGenerating(truth What) { Generating = What; }
   static void CalculateNextDanger();
   static int Menu(std::vector<bitmap*> v, v2, cfestring&, cfestring&, col16, cfestring& = CONST_S(""), cfestring& = CONST_S(""));
+  static truth ConfirmMenu(cfestring&);
   static void InitDangerMap();
   static const dangermap& GetDangerMap();
   static truth TryTravel(int, int, int, truth = false, truth = true);

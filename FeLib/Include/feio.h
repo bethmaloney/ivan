@@ -43,6 +43,7 @@ class iosystem
                   cfestring& = CONST_S(""),
                   cfestring& = CONST_S(""),
                   truth = false);
+  static truth ConfirmMenu(v2, cfestring&, col16, truth ExtraMenuGraphics = false);
   static void TextScreen(cfestring&, v2 Disp = ZERO_V2,
                          col16 = 0xFFFF, truth = true,
                          truth = true, bitmapeditor = 0);
