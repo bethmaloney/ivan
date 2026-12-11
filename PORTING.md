@@ -300,7 +300,8 @@ milliseconds since its first game-clock sample. Animation ages use the full 64-b
 frame pacing, key timeouts and 40 ms draw ticks keep the legacy low 32 bits. Short deadlines use
 unsigned subtraction across wrap. Replay animation still counts draws, and the native and
 Node/WASM clocks and waits still use SDL. Browser timers can resume late: a wait is a pacing
-request, not a wall-clock guarantee.
+request, not a wall-clock guarantee. Browser rendering specs should not stub `performance.now()`
+to a constant: that freezes the draw tick as well as any timing measurements.
 
 ## Builds
 

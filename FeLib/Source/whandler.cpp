@@ -524,7 +524,7 @@ int globalwindowhandler::GetKey(truth EmptyBuffer)
           }
 
 #ifdef IVAN_WASM_BROWSER
-          if(!Presented)
+          if(!Presented || harness::IsHeadless())
             emscripten_sleep(iDelayMS);
 #else
           SDL_Delay(iDelayMS);
