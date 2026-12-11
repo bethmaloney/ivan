@@ -36,7 +36,6 @@ async function Configure(page: Page, Config: string) {
     await Route.fulfill({ response: Response, body: await Response.text() + Install });
   });
   await page.addInitScript(() => {
-    Performance.prototype.now = () => 1024;
     globalThis.lookTest = { planted: 0, readbacks: 0 };
     const Read = WebGL2RenderingContext.prototype.readPixels;
     Object.defineProperty(WebGL2RenderingContext.prototype, 'readPixels', {

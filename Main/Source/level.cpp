@@ -1234,9 +1234,14 @@ int level::TriggerExplosions(int MinIndex)
 
   if(Drawn)
   {
+#ifdef IVAN_WASM_BROWSER
+    graphics::BlitDBToScreenFor(300);
+    game::GetCurrentArea()->SendNewDrawRequest();
+#else
     graphics::BlitDBToScreen();
     game::GetCurrentArea()->SendNewDrawRequest();
     globalwindowhandler::WaitUntil(globalwindowhandler::GetClock() + 300);
+#endif
   }
 
   for(c = MinIndex; c < LastExplosion; ++c)
@@ -1996,8 +2001,7 @@ void level::ParticleVisualizer(const fearray<lsquare*>& Stack, col16 BeamColor) 
   for(fearray<lsquare*>::sizetype c = 0; c < Stack.Size; ++c)
     Stack[c]->DrawParticles(BeamColor, false);
 
-  graphics::BlitDBToScreen();
-  globalwindowhandler::WaitUntil(StartTime + 50);
+  graphics::BlitDBToScreenUntil(StartTime + 50);
 }
 
 void level::LightningVisualizer(const fearray<lsquare*>& Stack, col16 BeamColor) const
@@ -2008,8 +2012,7 @@ void level::LightningVisualizer(const fearray<lsquare*>& Stack, col16 BeamColor)
   for(fearray<lsquare*>::sizetype c = 0; c < Stack.Size; ++c)
     Stack[c]->DrawLightning(v2(8, 8), BeamColor, YOURSELF, false);
 
-  graphics::BlitDBToScreen();
-  globalwindowhandler::WaitUntil(StartTime + 50);
+  graphics::BlitDBToScreenUntil(StartTime + 50);
 }
 
 truth level::PreProcessForBone()

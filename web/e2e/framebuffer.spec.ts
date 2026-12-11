@@ -24,10 +24,6 @@ async function FrameStats(page: Page) {
 }
 
 async function Setup(page: Page, Config = '') {
-  // Keep the live animation clock fixed without stopping browser timers or RAF.
-  await page.addInitScript(() => {
-    Performance.prototype.now = () => 1024;
-  });
   await page.route('**/ivan-page.js', async Route => {
     const Response = await Route.fetch();
     const Install = `\n;(Module.preRun ||= []).push(() => {
