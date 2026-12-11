@@ -237,10 +237,30 @@ software map tile *after* map replay: neither the GPU zoom nor the independent
 base changes. Forcing the legacy source on the same tile makes the zoom
 green. They also force and retry actual map context loss with look open.
 
-The next bounded effects consumer is `lsquare::DrawParticles`: it already
-sends ten opaque points to WebGL and requests a strong tile redraw to erase
-them. It needs an independent proof of the last software frame and cleanup
-ordering across its optional immediate present, before removing its CPU writes.
+### Particle points still need the software frame
+
+`lsquare::DrawParticles` mirrors ten opaque points per tile to WebGL and
+requests a strong tile redraw to erase them. The packaged `particles.spec.ts`
+replays `effects/particles.rec`: zap a wand of haste at the player for an
+immediate present, then break it to present a batch. Both paths agree with
+software at 1× and 2× nearest dungeon scale. The next map redraw clears the
+sampled points.
+
+In a local browser-only control, the current map accepted the effect but the
+producer skipped `PutPixel`. None of the 100 emitted samples then matched
+the particle color in the RGB565 backing. At 1×, all ten immediate samples
+were under the software cursor mask and vanished despite a visible WebGL
+map. The batch still showed its 80 uncovered samples; the ten covered
+samples vanished. Losing WebGL during that batch erased the other 80 on the
+same presented frame, before another present could replace it. At 2× the
+stretch used the software source and neither effect appeared.
+
+Keep the software writes. An uncovered point and a healthy context suffice
+for WebGL to show it now, not to preserve the last frame after loss. A
+replacement would need to reproduce point order above earlier software
+coverage, preserve the software stretch input, and recover the committed
+effect without waiting for another WASM draw. These are per-emission sample
+counts, not unique pixels or a speed measurement.
 
 ## Proving a browser package is SDL-free
 
